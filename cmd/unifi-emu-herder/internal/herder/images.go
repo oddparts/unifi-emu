@@ -3,6 +3,7 @@ package herder
 import (
 	"context"
 	"errors"
+	"runtime"
 	"strings"
 
 	"github.com/moby/moby/api/types/image"
@@ -83,12 +84,13 @@ func PullAndInspect(ctx context.Context, api DockerAPI, plan Plan) error {
 	// CheckDocker has already confirmed the daemon answers.
 	version, _ := api.ServerVersion(ctx, client.ServerVersionOptions{})
 	trustHealthcheck := !isPodman(version)
+	wantArch := targetArch(version)
 	for _, unit := range plan.Units {
 		inspected, err := api.ImageInspect(ctx, unit.Image)
 		if err != nil {
 			return wrapf(err, CodeImageInvalid, PhasePull, "inspect image %s: %v", unit.Image, err)
 		}
-		if err := checkImage(unit, inspected.InspectResponse, trustHealthcheck); err != nil {
+		if err := checkImage(unit, inspected.InspectResponse, trustHealthcheck, wantArch); err != nil {
 			return err
 		}
 	}
@@ -138,18 +140,33 @@ func pull(ctx context.Context, api DockerAPI, ref string) error {
 	return nil
 }
 
+// targetArch resolves the daemon architecture, falling back to runtime.GOARCH
+// when ServerVersion omits it so opaque images match the target platform.
+func targetArch(v client.ServerVersionResult) string {
+	switch strings.ToLower(v.Arch) {
+	case "amd64", "x86_64":
+		return "amd64"
+	case "arm64", "aarch64":
+		return "arm64"
+	case "":
+		return runtime.GOARCH
+	default:
+		return v.Arch
+	}
+}
+
 // checkImage enforces the parts of the container contract that are visible in
 // image metadata: a declared HEALTHCHECK -- the herder's only readiness
 // signal, since it never parses container logs -- and no EXPOSE entries,
 // because the herder publishes nothing to the host. Opaque runtime images are
-// additionally pinned to linux/amd64; the public synthetic image may be
-// multi-architecture as long as the daemon resolves it to amd64.
+// additionally pinned to linux/<wantArch>; the public synthetic image may be
+// multi-architecture.
 //
 // trustHealthcheck is false on a daemon that under-reports image config
 // (podman): the healthcheck cannot be verified from metadata there, so it is
 // left to the runtime health-wait, and only the metadata checks a daemon
 // reports faithfully -- EXPOSE is a standard OCI field -- still apply.
-func checkImage(unit Unit, got image.InspectResponse, trustHealthcheck bool) error {
+func checkImage(unit Unit, got image.InspectResponse, trustHealthcheck bool, wantArch string) error {
 	if trustHealthcheck && (got.Config == nil || got.Config.Healthcheck == nil ||
 		len(got.Config.Healthcheck.Test) == 0 || got.Config.Healthcheck.Test[0] == "NONE") {
 		return failf(CodeImageInvalid, PhasePull, "image %s declares no HEALTHCHECK", unit.Image)
@@ -157,9 +174,12 @@ func checkImage(unit Unit, got image.InspectResponse, trustHealthcheck bool) err
 	if got.Config != nil && len(got.Config.ExposedPorts) > 0 {
 		return failf(CodeImageInvalid, PhasePull, "image %s declares EXPOSE ports", unit.Image)
 	}
-	if unit.Kind == UnitOpaque && (got.Os != "linux" || got.Architecture != "amd64") {
+	if wantArch == "" {
+		wantArch = runtime.GOARCH
+	}
+	if unit.Kind == UnitOpaque && (got.Os != "linux" || got.Architecture != wantArch) {
 		return failf(CodeImageInvalid, PhasePull,
-			"image %s is %s/%s, want linux/amd64", unit.Image, got.Os, got.Architecture)
+			"image %s is %s/%s, want linux/%s", unit.Image, got.Os, got.Architecture, wantArch)
 	}
 	return nil
 }

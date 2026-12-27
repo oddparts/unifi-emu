@@ -10,6 +10,7 @@ import (
 	"iter"
 	"path"
 	"reflect"
+	"runtime"
 	"strings"
 	"testing"
 
@@ -169,7 +170,7 @@ func (fakePull) JSONMessages(context.Context) iter.Seq2[jsonstream.Message, erro
 
 func healthyImage() image.InspectResponse {
 	return image.InspectResponse{
-		Architecture: "amd64",
+		Architecture: runtime.GOARCH,
 		Os:           "linux",
 		Config: &dockerspec.DockerOCIImageConfig{
 			DockerOCIImageConfigExt: dockerspec.DockerOCIImageConfigExt{
@@ -348,17 +349,44 @@ func TestDockerDaemonStillRejectsImageWithoutHealthcheck(t *testing.T) {
 	assertFailure(t, err, CodeImageInvalid, PhasePull)
 }
 
-// An opaque runtime mapping is always a digest-pinned linux/amd64 image. The
-// public synthetic image may be multi-architecture, so only the opaque side
-// is pinned to a platform here.
-func TestOpaqueImageMustBeLinuxAMD64(t *testing.T) {
+// Opaque runtime images must match the daemon/host Linux architecture so an
+// amd64 host runs linux/amd64 and an arm64 host runs linux/arm64 natively.
+func TestOpaqueImageMustMatchLinuxArch(t *testing.T) {
 	plan := buildPlan(t, ids("UXGENT"), mappedConfig("UXGENT"), "")
 	ref := plan.Images()[0]
-	for _, bad := range []image.InspectResponse{
-		{Architecture: "arm64", Os: "linux", Config: healthyImage().Config},
-		{Architecture: "amd64", Os: "windows", Config: healthyImage().Config},
+
+	for _, arch := range []string{"amd64", "arm64"} {
+		good := image.InspectResponse{Architecture: arch, Os: "linux", Config: healthyImage().Config}
+		api := &fakeDocker{
+			version: client.ServerVersionResult{APIVersion: "1.44", Arch: arch},
+			images:  map[string]image.InspectResponse{ref: good},
+		}
+		if err := PullAndInspect(context.Background(), api, plan); err != nil {
+			t.Errorf("linux/%s opaque image rejected on %s daemon: %v", arch, arch, err)
+		}
+	}
+
+	// Host GOARCH fallback when ServerVersion leaves Arch empty.
+	hostImg := image.InspectResponse{Architecture: runtime.GOARCH, Os: "linux", Config: healthyImage().Config}
+	if err := PullAndInspect(context.Background(), &fakeDocker{
+		images: map[string]image.InspectResponse{ref: hostImg},
+	}, plan); err != nil {
+		t.Errorf("linux/%s opaque image rejected with empty daemon arch: %v", runtime.GOARCH, err)
+	}
+
+	for _, bad := range []struct {
+		daemonArch string
+		img        image.InspectResponse
+	}{
+		{"amd64", image.InspectResponse{Architecture: "arm64", Os: "linux", Config: healthyImage().Config}},
+		{"arm64", image.InspectResponse{Architecture: "amd64", Os: "linux", Config: healthyImage().Config}},
+		{"amd64", image.InspectResponse{Architecture: "amd64", Os: "windows", Config: healthyImage().Config}},
+		{"arm64", image.InspectResponse{Architecture: "arm64", Os: "windows", Config: healthyImage().Config}},
 	} {
-		api := &fakeDocker{images: map[string]image.InspectResponse{ref: bad}}
+		api := &fakeDocker{
+			version: client.ServerVersionResult{APIVersion: "1.44", Arch: bad.daemonArch},
+			images:  map[string]image.InspectResponse{ref: bad.img},
+		}
 		err := PullAndInspect(context.Background(), api, plan)
 		assertFailure(t, err, CodeImageInvalid, PhasePull)
 	}
