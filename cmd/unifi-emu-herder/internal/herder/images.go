@@ -3,6 +3,7 @@ package herder
 import (
 	"context"
 	"errors"
+	"regexp"
 	"runtime"
 	"strings"
 
@@ -191,6 +192,19 @@ func checkImage(unit Unit, got image.InspectResponse, trustHealthcheck bool, wan
 type redactor struct{ terms []string }
 
 const redactedRuntime = "[opaque-runtime]"
+const redactedSecret = "[REDACTED]"
+
+var (
+	secretKVRe = regexp.MustCompile(
+		`(?i)\b([A-Za-z0-9_.-]*(?:authkey|passphrase|pre_shared|password|passwd|private_key|ssh_key|psk|secret|token|credential)[A-Za-z0-9_.-]*)=("(?:[^"\\]|\\.)*"|'(?:[^'\\]|\\.)*'|[^\s"'\\,;}\]]*)`,
+	)
+	secretJSONRe = regexp.MustCompile(
+		`(?i)("[A-Za-z0-9_.-]*(?:authkey|passphrase|pre_shared|password|passwd|private_key|ssh_key|psk|secret|token|credential)[A-Za-z0-9_.-]*"\s*:\s*")([^"\\]*(?:\\.[^"\\]*)*)"`,
+	)
+	secretEscapedJSONRe = regexp.MustCompile(
+		`(?i)(\\"[A-Za-z0-9_.-]*(?:authkey|passphrase|pre_shared|password|passwd|private_key|ssh_key|psk|secret|token|credential)[A-Za-z0-9_.-]*\\"\s*:\s*\\")((?:[^\\"]|\\[^"])*)\\"`,
+	)
+)
 
 func newRedactor(cfg RuntimeConfig) *redactor {
 	r := &redactor{}
@@ -218,6 +232,10 @@ func (r *redactor) redact(s string) string {
 	for _, term := range r.terms {
 		s = strings.ReplaceAll(s, term, redactedRuntime)
 	}
+	// Scrub device secrets alongside runtime names so container logs cannot leak authkeys to CI stderr.
+	s = secretEscapedJSONRe.ReplaceAllString(s, `${1}`+redactedSecret+`\"`)
+	s = secretJSONRe.ReplaceAllString(s, `${1}`+redactedSecret+`"`)
+	s = secretKVRe.ReplaceAllString(s, `$1=`+redactedSecret)
 	return s
 }
 

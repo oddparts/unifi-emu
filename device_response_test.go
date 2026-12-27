@@ -73,3 +73,32 @@ func TestConnectedDeviceIgnoresRepeatedMgmtCfg(t *testing.T) {
 		t.Errorf("AuthKey() = %q, want unchanged %q", key, adoptKey)
 	}
 }
+
+func TestSetparamScrubsSecretsInMgmtCfgLog(t *testing.T) {
+	var logs lockedBuffer
+	log.SetOutput(&logs)
+	t.Cleanup(func() { log.SetOutput(os.Stderr) })
+
+	const secretKey = "4c36cd132e0a811601a3e0ca5793b677"
+	const secretPass = "hunter2secret"
+	const secretPSK = "psk999secret"
+
+	d := mustDevice(t, DeviceSpec{MAC: "00:15:6d:00:00:01", Model: "U7MP", IP: "10.0.0.57"})
+	cfg := `{"_type":"setparam","mgmt_cfg":"cfgversion=abc123\nauthkey=` + secretKey +
+		`\nwireless.1.passphrase=` + secretPass +
+		`\nx_psk=` + secretPSK +
+		`\nuse_aes_gcm=true\n"}`
+	d.applyResponse([]byte(cfg))
+
+	got := logs.String()
+	for _, secret := range []string{secretKey, secretPass, secretPSK} {
+		if strings.Contains(got, secret) {
+			t.Fatalf("mgmt_cfg log leaked secret %q: %s", secret, got)
+		}
+	}
+	for _, keep := range []string{"cfgversion=abc123", "use_aes_gcm=true", "authkey=[REDACTED]"} {
+		if !strings.Contains(got, keep) {
+			t.Fatalf("mgmt_cfg log missing %q: %s", keep, got)
+		}
+	}
+}
