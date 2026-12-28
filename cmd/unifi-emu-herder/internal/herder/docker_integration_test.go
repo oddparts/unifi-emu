@@ -772,7 +772,7 @@ func (it *dockerITest) killWhenItAppears(devices string, stop <-chan struct{}) {
 func TestDockerForegroundProcessContract(t *testing.T) {
 	it := newDockerITest(t)
 	binary := filepath.Join(t.TempDir(), "unifi-emu-herder")
-	build := exec.Command("go", "build", "-o", binary, "../../cmd/unifi-emu-herder")
+	build := exec.Command("go", "build", "-o", binary, "../..")
 	if out, err := build.CombinedOutput(); err != nil {
 		t.Fatalf("build the herder: %v\n%s", err, out)
 	}
@@ -854,7 +854,7 @@ func buildHerder(t *testing.T) string {
 			return
 		}
 		herderBinaryPath = filepath.Join(dir, "unifi-emu-herder")
-		out, err := exec.Command("go", "build", "-o", herderBinaryPath, "../../cmd/unifi-emu-herder").CombinedOutput()
+		out, err := exec.Command("go", "build", "-o", herderBinaryPath, "../..").CombinedOutput()
 		if err != nil {
 			herderBinaryErr = fmt.Errorf("%v\n%s", err, out)
 		}
