@@ -26,8 +26,8 @@ var requiredChecks = []string{
 	"ci / yamllint",
 }
 
-// liveWorkflow boots real controllers in jobs that only the GitHub mirror
-// runs, so verify asks GitHub for them rather than cut asking the forge.
+// liveWorkflow boots real controllers in jobs that only the GitHub mirror runs
+// on main, so verify asks GitHub for them rather than cut asking the forge.
 const liveWorkflow = "ci.yaml"
 
 var (

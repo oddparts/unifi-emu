@@ -40,11 +40,11 @@ tag, with a `Checked-commit:` line, only if the newest `ci` `test`, `lint` and
 `yamllint` result on that commit is a pass, and lists whatever is not.
 `release.yaml` refuses any other tag, so do not tag by hand.
 
-The live controller and herder Docker suites run only on GitHub. Before a root
-tag publishes, `release.yaml` requires the `ci` run of that commit on GitHub's
-main to have passed, so wait for it before cutting. If the release was refused
-because that run had not passed, rerun it, then rerun the failed release jobs.
-A later merge cancels a main run still in progress; rerun it too.
+On main, the live controller and herder Docker suites run only on GitHub.
+Before a root tag publishes, `release.yaml` requires the `ci` run of that commit
+on GitHub's main to have passed, so wait for it before cutting. If the release
+was refused because that run had not passed, rerun it, then rerun the failed
+release jobs. A later merge cancels a main run still in progress; rerun it too.
 
 ## 1. The release pull request
 

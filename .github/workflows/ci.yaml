@@ -6,7 +6,8 @@ name: ci
 # main; they took over from the retired Woodpecker pipeline.
 #
 # Standard Linux jobs use ubuntu-latest on both servers (daemonless container
-# runners on the forge). Jobs that drive docker stay GitHub-only and say why.
+# runners on the forge). The forge sends jobs that drive Docker to the runners
+# named by CI_DOCKER_RUNNER, or labelled docker.
 on:
   push:
     branches: [main]
@@ -92,17 +93,23 @@ jobs:
   # a published tag. No runtime mapping is installed: the fixture image stands
   # in for an opaque runtime, and the mapping file is written per test.
   #
-  # GitHub-only: it shells out to docker throughout, and the only forge runner
-  # that could serve it is the socket-mounting tier.
+  # On the forge it runs for pull requests only, to show a break before merge.
   herder-docker:
-    if: github.server_url == 'https://github.com'
-    runs-on: ubuntu-latest
+    if: github.server_url == 'https://github.com' || github.event_name == 'pull_request'
+    runs-on: ${{ vars.CI_DOCKER_RUNNER || (github.server_url == 'https://github.com' && 'ubuntu-24.04' || 'docker') }}
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version-file: go.mod
+      # The forge's job image has the daemon socket but may lack the client.
+      - name: Install the docker client
+        if: github.server_url != 'https://github.com'
+        run: |
+          command -v docker && exit 0
+          curl -fsSL https://download.docker.com/linux/static/stable/x86_64/docker-27.5.1.tgz \
+            | tar -xz --strip-components=1 -C /usr/local/bin docker/docker
       - name: Report the Docker engine and API versions
         run: docker version --format 'engine={{.Server.Version}} api={{.Server.APIVersion}}'
       - name: Build the public synthetic image
@@ -125,15 +132,14 @@ jobs:
           docker ps -a --filter label=io.unifi-emu.herder=true
           test "$left" -eq 0
 
-  # Live classic-controller integration tests via Testcontainers. GitHub-only
-  # for the same reason as the jobs above; GitHub runners have native Docker,
-  # so no runtime plumbing is needed. This boots real controllers, so it runs
-  # in minutes, not seconds. UOS is excluded: it needs host cgroup ns and an
+  # Live classic-controller integration tests via Testcontainers, on the forge
+  # for pull requests only. This boots real controllers, so it runs in minutes,
+  # not seconds. UOS is excluded: it needs host cgroup ns and an
   # unpublished seeded image, so it stays a manual gate (the test job only
   # compiles the integration tests).
   itest:
-    if: github.server_url == 'https://github.com'
-    runs-on: ubuntu-latest
+    if: github.server_url == 'https://github.com' || github.event_name == 'pull_request'
+    runs-on: ${{ vars.CI_DOCKER_RUNNER || (github.server_url == 'https://github.com' && 'ubuntu-24.04' || 'docker') }}
     timeout-minutes: 40
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -144,7 +150,8 @@ jobs:
       # The harness captures controller.log, server.log, emulator.log and the
       # device listings into tmp/itest, and those are the only record of why a
       # live adoption failed -- the containers are gone once the job ends.
-      - if: failure()
+      # upload-artifact v7 works only against GitHub.
+      - if: failure() && github.server_url == 'https://github.com'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: itest-evidence
