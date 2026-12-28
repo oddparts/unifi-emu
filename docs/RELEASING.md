@@ -32,6 +32,20 @@ it there except in step 3.
 Between the two tags, everything except `go install` of the herder works: the
 archives, the image, the install-herder action and `go get` of the library.
 
+## Cutting a tag
+
+Both tags come from the `cut release` workflow, run from main on the forge
+with the version and the full sha of a commit on main. It creates the annotated
+tag, with a `Checked-commit:` line, only if the newest `ci` `test`, `lint` and
+`yamllint` result on that commit is a pass, and lists whatever is not.
+`release.yaml` refuses any other tag, so do not tag by hand.
+
+The live controller and herder Docker suites run only on GitHub. Before a root
+tag publishes, `release.yaml` requires the `ci` run of that commit on GitHub's
+main to have passed, so wait for it before cutting. If the release was refused
+because that run had not passed, rerun it, then rerun the failed release jobs.
+A later merge cancels a main run still in progress; rerun it too.
+
 ## 1. The release pull request
 
 On a branch from main:
@@ -53,15 +67,13 @@ arm64, and check the image builds. Merge, then pull main.
 
 ## 2. Tag the root module
 
-```sh
-git tag -a vX.Y.Z    # notes in the tag body: "vX.Y.Z — summary", then "- " bullets
-git push origin vX.Y.Z
-```
+Run `cut release` with `vX.Y.Z` and the merge's sha. Put the notes in `notes`:
+"vX.Y.Z — summary", then "- " bullets.
 
-Push from the main checkout. The forge mirrors the tag to GitHub, where
-`release.yaml` runs goreleaser (both binaries, built through `go.work`) and
-pushes the image. goreleaser leaves the release body empty, so put the notes
-on afterwards with `gh release edit vX.Y.Z --notes-file <file>`.
+The forge mirrors the tag to GitHub, where `release.yaml` runs goreleaser (both
+binaries, built through `go.work`) and pushes the image. goreleaser leaves the
+release body empty, so put the notes on afterwards with
+`gh release edit vX.Y.Z --notes-file <file>`.
 
 Check that the release has four archives per binary plus `checksums.txt`, that
 the image has `X.Y.Z`, `X.Y` and `latest` for linux/amd64 and linux/arm64,
@@ -89,13 +101,8 @@ GOWORK=off go build ./...
 too, the root release does not match what the herder was developed against:
 stop and find out why.
 
-Commit as `herder: record the unifi-emu vX.Y.Z checksums`, merge, pull main,
-and tag the merge:
-
-```sh
-git tag -a cmd/unifi-emu-herder/vX.Y.Z -m "unifi-emu-herder vX.Y.Z"
-git push origin cmd/unifi-emu-herder/vX.Y.Z
-```
+Commit as `herder: record the unifi-emu vX.Y.Z checksums`, merge, and run
+`cut release` with `cmd/unifi-emu-herder/vX.Y.Z` and the merge's sha.
 
 The release workflow's `herder-module` job checks the tag: `VERSION` matches,
 the module requires root vX.Y.Z and has no `replace`, nothing in
