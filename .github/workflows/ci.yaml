@@ -36,7 +36,7 @@ jobs:
         run: |
           for mod in . cmd/unifi-emu-herder itest; do
             echo "::group::${mod}"
-            (cd "${mod}" && go build ./... && go vet ./... && go test ./...)
+            (cd "${mod}" && go build ./... && go vet ./... && go test -race ./...)
             echo "::endgroup::"
           done
       - name: Compile the integration tests
