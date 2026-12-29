@@ -1,6 +1,9 @@
 package catalog
 
-import "testing"
+import (
+	"reflect"
+	"testing"
+)
 
 func TestGeneratedModelRegistryMatchesControllerMetadata(t *testing.T) {
 	wantPorts := map[string]int{
@@ -165,5 +168,19 @@ func TestGeneratedModelRegistryMatchesControllerMetadata(t *testing.T) {
 	}
 	if got := modelRegistry["USWF07D"].Ports[31].Media; got != "QSFP28" {
 		t.Errorf("USWF07D port 32 media = %q, want QSFP28", got)
+	}
+}
+
+// Network caps a radio at 40 MHz unless its radio_table row says it can do
+// more. U7PRO's widths come from its published link speeds.
+func TestU7ProDeclaresItsChannelWidths(t *testing.T) {
+	p, _ := Profile("U7PRO")
+	got := map[string][3]bool{}
+	for _, r := range p.Radios {
+		got[r.Radio] = [3]bool{r.HasHT160, r.HasEHT240, r.HasEHT320}
+	}
+	want := map[string][3]bool{"ng": {}, "na": {true, true, false}, "6e": {true, false, true}}
+	if !reflect.DeepEqual(got, want) {
+		t.Errorf("160/240/320 by band = %v, want %v", got, want)
 	}
 }

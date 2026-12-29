@@ -74,6 +74,9 @@ type catalogRadio struct {
 	NSS         int    `json:"nss"`
 	RadioCaps   int    `json:"radio_caps"`
 	AntennaGain int    `json:"antenna_gain"`
+	HasHT160    bool   `json:"has_ht160,omitempty"`
+	HasEHT240   bool   `json:"has_eht240,omitempty"`
+	HasEHT320   bool   `json:"has_eht320,omitempty"`
 }
 
 type rawEnvelope struct {

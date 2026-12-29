@@ -197,3 +197,29 @@ func TestAPAutoRadioKeepsDefaultsAndDropsRemovedWLANs(t *testing.T) {
 		t.Errorf("vaps = %q, want %q", got, want)
 	}
 }
+
+// The radio lines of a push that asked for 80 MHz on 5 GHz and 160 on 6 GHz.
+func TestRadioTableReportsPushedWideChannels(t *testing.T) {
+	s := NewSession(apDesc(), testInformURL, testClock)
+	adopt(s)
+	push(t, s, "uap-wide.json")
+
+	radios := rows(t, s, "radio_table", "name")
+	wantFields(t, "wifi-na", radios["wifi-na"], map[string]any{"channel": 36, "ht": "80"})
+	wantFields(t, "wifi-6e", radios["wifi-6e"], map[string]any{"channel": 37, "ht": "160"})
+}
+
+func TestRadioTableDeclaresChannelWidths(t *testing.T) {
+	d := apDesc()
+	d.Radios[1].HasHT160, d.Radios[1].HasEHT240 = true, true
+	s := NewSession(d, testInformURL, testClock)
+	adopt(s)
+
+	radios := rows(t, s, "radio_table", "name")
+	wantFields(t, "wifi-na", radios["wifi-na"], map[string]any{"has_ht160": true, "has_eht240": true})
+	for _, k := range []string{"has_ht160", "has_eht240", "has_eht320"} {
+		if v, ok := radios["wifi-ng"][k]; ok {
+			t.Errorf("wifi-ng claims %s = %v", k, v)
+		}
+	}
+}

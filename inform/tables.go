@@ -60,7 +60,7 @@ func ethernetTable(desc Descriptor) []map[string]any {
 func radioTable(desc Descriptor) []map[string]any {
 	table := make([]map[string]any, 0, len(desc.Radios))
 	for _, r := range desc.Radios {
-		table = append(table, map[string]any{
+		row := map[string]any{
 			"name":             r.Name,
 			"radio":            r.Radio,
 			"channel":          r.Channel,
@@ -73,7 +73,13 @@ func radioTable(desc Descriptor) []map[string]any {
 			"antenna_gain":     r.AntennaGain,
 			"builtin_antenna":  true,
 			"builtin_ant_gain": r.AntennaGain,
-		})
+		}
+		for key, has := range map[string]bool{"has_ht160": r.HasHT160, "has_eht240": r.HasEHT240, "has_eht320": r.HasEHT320} {
+			if has {
+				row[key] = true
+			}
+		}
+		table = append(table, row)
 	}
 	return table
 }

@@ -24,6 +24,10 @@ type Radio struct {
 	NSS         int    `json:"nss"`
 	RadioCaps   int    `json:"radio_caps"`
 	AntennaGain int    `json:"antenna_gain"`
+	// Channel widths past what the controller assumes (40 MHz).
+	HasHT160  bool `json:"has_ht160,omitempty"`
+	HasEHT240 bool `json:"has_eht240,omitempty"`
+	HasEHT320 bool `json:"has_eht320,omitempty"`
 }
 
 // Outlet is one switchable or metered outlet in a power device's layout. A

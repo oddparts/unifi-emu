@@ -90,6 +90,10 @@ type ethOverride struct {
 }
 type radioOverride struct {
 	NSS int `json:"nss,omitempty"`
+	// The widths the hardware DB does not carry.
+	HasHT160  bool `json:"has_ht160,omitempty"`
+	HasEHT240 bool `json:"has_eht240,omitempty"`
+	HasEHT320 bool `json:"has_eht320,omitempty"`
 }
 
 // portOverride restates one of the bundle's port categories. Media replaces
@@ -115,7 +119,7 @@ func loadOverrides(path string) (overrides, error) {
 }
 
 // applyOverride patches a derived catalog model. Eth builds the AP port
-// layout the bundle can't supply; Radios patch nss by band. Display, Ports
+// layout the bundle can't supply; Radios patch nss and widths by band. Display, Ports
 // and PoE are consumed during derivation instead, because they decide what
 // gets derived rather than adjusting the result.
 func applyOverride(m *catalogModel, o modelOverride) {
@@ -140,9 +144,15 @@ func applyOverride(m *catalogModel, o modelOverride) {
 	}
 	for band, ro := range o.Radios {
 		for i := range m.Radios {
-			if m.Radios[i].Radio == band && ro.NSS > 0 {
+			if m.Radios[i].Radio != band {
+				continue
+			}
+			if ro.NSS > 0 {
 				m.Radios[i].NSS = ro.NSS
 			}
+			m.Radios[i].HasHT160 = m.Radios[i].HasHT160 || ro.HasHT160
+			m.Radios[i].HasEHT240 = m.Radios[i].HasEHT240 || ro.HasEHT240
+			m.Radios[i].HasEHT320 = m.Radios[i].HasEHT320 || ro.HasEHT320
 		}
 	}
 }

@@ -219,7 +219,17 @@
         "count": 1,
         "media": "2.5GbE"
       },
-      "source": "techspecs.ui.com networking-interface (fingerprint sku U7 Pro)"
+      "radios": {
+        "na": {
+          "has_ht160": true,
+          "has_eht240": true
+        },
+        "6e": {
+          "has_ht160": true,
+          "has_eht320": true
+        }
+      },
+      "source": "techspecs.ui.com networking-interface (fingerprint sku U7 Pro). Widths: the fingerprint DB's maxSpeedMegabitsPerSecond, 4324 on na and 5765 on 6e, are the two-stream rates of EHT240 and EHT320"
     },
     "U7PROMAX": {
       "eth": {

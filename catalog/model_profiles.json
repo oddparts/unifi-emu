@@ -2348,7 +2348,9 @@
           "max_txpower": 26,
           "nss": 2,
           "radio_caps": 0,
-          "antenna_gain": 3
+          "antenna_gain": 3,
+          "has_ht160": true,
+          "has_eht240": true
         },
         {
           "name": "wifi-6e",
@@ -2358,7 +2360,9 @@
           "max_txpower": 26,
           "nss": 2,
           "radio_caps": 0,
-          "antenna_gain": 6
+          "antenna_gain": 6,
+          "has_ht160": true,
+          "has_eht320": true
         }
       ]
     },

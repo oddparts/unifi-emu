@@ -16,3 +16,13 @@ func TestStaleOverrideRejected(t *testing.T) {
 		t.Fatal("stale override accepted, want error")
 	}
 }
+
+func TestApplyOverrideChannelWidths(t *testing.T) {
+	m := catalogModel{Radios: []catalogRadio{{Radio: "na"}, {Radio: "6e"}}}
+	applyOverride(&m, modelOverride{Radios: map[string]radioOverride{
+		"6e": {HasHT160: true, HasEHT320: true},
+	}})
+	if m.Radios[0].HasHT160 || !m.Radios[1].HasHT160 || !m.Radios[1].HasEHT320 || m.Radios[1].HasEHT240 {
+		t.Errorf("radios = %+v, want the 160 and 320 flags on 6e only", m.Radios)
+	}
+}
