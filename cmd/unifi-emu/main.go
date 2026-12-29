@@ -28,11 +28,13 @@ package main
 
 import (
 	"context"
+	"errors"
 	"flag"
 	"fmt"
 	"log"
 	"os"
 	"os/signal"
+	"runtime/debug"
 	"strings"
 	"syscall"
 	"time"
@@ -58,6 +60,7 @@ func run() int {
 	// -healthcheck must answer in a container whose environment is broken,
 	// and a health probe that fails for its own reasons reports the prober.
 	adoptEnv, adoptEnvErr := adoptEnvDefaults(os.Getenv)
+	connectEnv, connectEnvErr := connectTimeoutDefault(os.Getenv)
 	inform := flag.String("inform", informURLDefault(os.Getenv),
 		"controller inform URL (default: env UNIFI_EMU_INFORM_URL, else SIM_CONTROLLER)")
 	devices := flag.String("devices", "", "YAML/JSON file with an array of DeviceSpec (fleet mode; "+
@@ -93,18 +96,32 @@ func run() int {
 		"probe readiness and exit: 0 once the fleet is informing, 1 otherwise. Starts nothing and needs "+
 			"no other flag or variable; this is what the image's HEALTHCHECK runs (marker file: "+
 			"env UNIFI_EMU_READY_FILE, default "+defaultReadyFile+")")
+	connectTimeout := flag.Duration("connect-timeout", connectEnv,
+		"how long to wait for the controller to answer before giving up; 0 keeps informing regardless "+
+			"(default: env SIM_CONNECT_TIMEOUT; not used with -adopt, which has its own deadline)")
+	list := flag.Bool("list-models", false, "print every model, its type and its name, and exit")
 	showVersion := flag.Bool("V", false, "print unifi-emu build version and exit")
 	flag.Parse()
 	if *showVersion {
-		fmt.Println(buildVersion)
+		info, _ := debug.ReadBuildInfo()
+		fmt.Println(resolveVersion(buildVersion, info))
+		return 0
+	}
+	if *list {
+		listModels(os.Stdout)
 		return 0
 	}
 	if *healthcheck {
 		return readyProbe(readyFilePath(os.Getenv))
 	}
-	if adoptEnvErr != nil {
-		log.Print(adoptEnvErr)
+	if err := errors.Join(adoptEnvErr, connectEnvErr); err != nil {
+		log.Print(err)
 		return 1
+	}
+	// flag stops at the first non-flag, so everything after it was ignored.
+	if flag.NArg() > 0 {
+		log.Printf("unexpected argument %q", flag.Arg(0))
+		return 2
 	}
 
 	set := map[string]bool{}
@@ -164,6 +181,15 @@ func run() int {
 			specs[i].IP = ip
 		}
 	}
+	if specs == nil {
+		err = checkModels([]emu.DeviceSpec{{Model: *model}})
+	} else {
+		err = checkModels(specs)
+	}
+	if err != nil {
+		log.Print(err)
+		return 1
+	}
 	if specs != nil {
 		macBase := envOr("SIM_MAC_BASE", "00:27:22:e0:00:00")
 		ipBase := envOr("SIM_IP_BASE", "192.168.1.100")
@@ -205,6 +231,15 @@ func run() int {
 	}
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
+	if !adoptCfg.enabled {
+		if err := waitController(ctx, *inform, *connectTimeout); err != nil {
+			if ctx.Err() != nil {
+				return 0
+			}
+			log.Print(err)
+			return 1
+		}
+	}
 	if err := e.Start(ctx); err != nil {
 		log.Printf("start: %v", err)
 		return 1
@@ -222,7 +257,7 @@ func run() int {
 	// write it is fatal because the container could never turn healthy, and
 	// one that runs forever while reporting unhealthy is worse than one that
 	// exits with the reason.
-	if err := writeReady(readyFilePath(os.Getenv)); err != nil {
+	if err := markReady(readyFilePath(os.Getenv), os.Getenv("UNIFI_EMU_READY_FILE") != ""); err != nil {
 		log.Print(err)
 		return 1
 	}
@@ -278,6 +313,20 @@ func stateDirDefault(getenv func(string) string) string {
 		}
 	}
 	return ""
+}
+
+// connectTimeoutDefault reads SIM_CONNECT_TIMEOUT, which the image sets to 0
+// so a fleet started beside a booting controller waits for it.
+func connectTimeoutDefault(getenv func(string) string) (time.Duration, error) {
+	raw := getenv("SIM_CONNECT_TIMEOUT")
+	if raw == "" {
+		return defaultConnectTimeout, nil
+	}
+	d, err := time.ParseDuration(raw)
+	if err != nil {
+		return 0, fmt.Errorf("SIM_CONNECT_TIMEOUT %q: %w", raw, err)
+	}
+	return d, nil
 }
 
 // defaultReadyFile is where the readiness marker lives unless

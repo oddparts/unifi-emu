@@ -53,6 +53,9 @@ COPY --from=build /unifi-emu /unifi-emu
 # single-device flags override it without a "ambiguous sources" collision.
 COPY scripts/devices.fleet.json /devices.json
 ENV SIM_DEFAULT_DEVICES=/devices.json
+# A container that cannot write its marker never turns healthy, and one
+# started beside a booting controller has to wait for it.
+ENV UNIFI_EMU_READY_FILE=/unifi-emu-ready SIM_CONNECT_TIMEOUT=0
 # The probe is the binary itself: scratch has no shell, so the exec form and
 # an absolute path are the only ones that can run. It reports healthy once
 # the marker file exists, which the run writes only after every device's

@@ -133,6 +133,14 @@ A fleet holds at most one gateway: adopting a second fails with
 `SIM_CONTROLLER` is an alias for the `-inform` flag, so a service block that sets
 it needs no command.
 
+`-list-models` prints every model with its type and name. An unknown model fails
+the run and names the closest match.
+
+Before informing, the CLI waits `-connect-timeout` (env `SIM_CONNECT_TIMEOUT`,
+default 30s) for the controller to answer and exits non-zero if it never does.
+The image sets it to 0, which skips the check, so a fleet started beside a
+booting controller keeps trying.
+
 ## The model catalogue
 
 Every model a fleet can name comes from the catalogue in the `catalog`
