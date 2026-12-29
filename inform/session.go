@@ -136,6 +136,12 @@ func (s *Session) BuildPayload(now time.Time) []byte {
 	return s.buildPayload(now)
 }
 
+// systemStats uses whole numbers because the controller parses these strings
+// as decimal integers: "1.5" is stored as 0 and the device looks idle.
+func systemStats(uptime int64) map[string]any {
+	return map[string]any{"cpu": "2", "mem": "50", "uptime": strconv.FormatInt(uptime, 10)}
+}
+
 // buildPayload is BuildPayload under the lock. The order is the contract
 // PayloadProvider documents: the Descriptor's payload, then the setstate echo,
 // then the provider, then the lifecycle keys.
@@ -151,7 +157,7 @@ func (s *Session) buildPayload(now time.Time) []byte {
 		"hostname":       s.desc.Hostname,
 		"uptime":         uptime,
 		"time":           now.Unix(),
-		"fw_caps":        s.desc.FWCaps,
+		"fw_caps":        uint32(s.desc.FWCaps), // devices send the bitmap unsigned
 		"isolated":       false,
 		"locating":       s.locating,
 		"selfrun_beacon": true,
@@ -195,12 +201,7 @@ func (s *Session) buildPayload(now time.Time) []byte {
 		}
 		switch s.desc.Type {
 		case "ugw", "uxg":
-			// Whole numbers: these three must parse as decimal
-			// integers, so "1.5" is stored as 0 and the gateway
-			// looks idle.
-			m["system-stats"] = map[string]any{
-				"cpu": "2", "mem": "50", "uptime": strconv.FormatInt(uptime, 10),
-			}
+			m["system-stats"] = systemStats(uptime)
 			// Mandatory. With config_network_wan absent the
 			// controller logs the missing key and skips WAN
 			// processing entirely, so the WAN never bootstraps.
@@ -244,6 +245,7 @@ func (s *Session) buildPayload(now time.Time) []byte {
 			// reports as an AP with no radios of its own, and a real one
 			// sends them empty rather than leaving them out. It sends no
 			// port or ethernet table, having no wired port to describe.
+			m["system-stats"] = systemStats(uptime)
 			m["radio_table"] = radioTable(s.desc)
 			m["radio_table_stats"] = radioTableStats(s.desc)
 			m["vap_table"] = vapTable(s.desc)
@@ -291,6 +293,10 @@ func (s *Session) buildPayload(now time.Time) []byte {
 	// provider can report an adoption state the session does not hold.
 	m["inform_url"] = s.st.InformURL
 	m["cfgversion"] = s.st.CfgVersion
+	if s.st.Adopted && (s.desc.Type == "uap" || s.desc.Type == "uxg") {
+		// Without it the controller can't tell whether its last config was applied.
+		m["cfgversion_effective"] = s.st.CfgVersion
+	}
 	m["x_authkey"] = s.st.Key
 	m["default"] = !s.st.Adopted
 	m["_default_key"] = !s.st.Adopted

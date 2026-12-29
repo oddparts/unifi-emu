@@ -1,0 +1,46 @@
+{
+  "bootrom_version": "text",
+  "cfgversion": "text",
+  "cfgversion_effective": "text",
+  "default": true,
+  "fw_caps": 1,
+  "hostname": "text",
+  "inform_url": "text",
+  "isolated": true,
+  "locating": true,
+  "mac": "text",
+  "model": "text",
+  "model_display": "text",
+  "radio_table": [
+    {
+      "builtin_ant_gain": 1,
+      "builtin_antenna": true,
+      "has_eht240": true,
+      "has_eht320": true,
+      "has_ht160": true,
+      "max_txpower": 1,
+      "min_txpower": 1,
+      "name": "text",
+      "nss": 1,
+      "radio": "text",
+      "radio_caps": 1
+    }
+  ],
+  "selfrun_beacon": true,
+  "serial": "text",
+  "state": 1,
+  "sys_stats": {
+    "mem_buffer": 1,
+    "mem_total": 1,
+    "mem_used": 1
+  },
+  "system-stats": {
+    "cpu": "text",
+    "mem": "text",
+    "uptime": "text"
+  },
+  "time": 1,
+  "uptime": 1,
+  "vap_table": [],
+  "version": "text"
+}

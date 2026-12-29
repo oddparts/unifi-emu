@@ -128,8 +128,13 @@ and a claim it can't fulfil is worse than claiming nothing.
 `state` becomes `4`. This is not the controller's REST `stat/device.state` — two
 unrelated fields both named "state." Also added: `bootrom_version` and a
 `sys_stats` object (`cpu`, `mem_total`, `mem_used`, `mem_buffer`), which is
-distinct from the per-gateway `system-stats` object below. Both objects go on
+distinct from the `system-stats` object below. Both objects go on
 the wire.
+
+APs and `uxg` gateways also send `cfgversion_effective`, the version of the
+configuration they are running. The controller compares it with the version it
+last sent and reports the result as `last_config_applied_successfully`. Without
+the field that stays unset.
 
 Per device type, adopted only:
 
@@ -141,7 +146,7 @@ Per device type, adopted only:
   `port_idx`, `media`, `poe_caps`, `is_uplink`, `up`, `speed`, `full_duplex`,
   `rx_bytes`, `tx_bytes`), and `ethernet_table`, a single entry (`mac`, `name`,
   `num_port`).
-- **AP** (`uap`) sends three radio tables plus its own wired-port tables:
+- **AP** (`uap`) sends `system-stats`, three radio tables and its own wired-port tables:
     - `radio_table`, one entry per radio: `name`, `radio`, `channel`, `ht`,
       `min_txpower`, `max_txpower`, `nss`, `tx_power`, `radio_caps`,
       `antenna_gain`, `builtin_antenna`, `builtin_ant_gain`.
@@ -925,8 +930,8 @@ reports something non-default.
 
 ### `system-stats`
 
-Top-level object, distinct from the generic `sys_stats` every adopted device
-sends. Both go on the wire.
+Top-level object from gateways and APs, distinct from the generic `sys_stats`
+every adopted device sends. Both go on the wire.
 
 | Key | Type read | Meaning |
 |---|---|---|
@@ -1309,7 +1314,7 @@ Asking for a feature the device never claimed returns a 404 — for example, BGP
 config against a gateway that never reported the routing bit answers
 `api.err.BgpUnsupportedDevice`. The bitmap fields that appear on the wire:
 
-- **`fw_caps`** — a top-level int on every inform. The controller tests 22
+- **`fw_caps`** — a top-level unsigned 32-bit int on every inform. The controller tests 22
   distinct bits of it, so it matters. A device with no real bitmap can send a
   deliberate placeholder rather than an arbitrary value:
   `inform.PlaceholderFWCaps` (`3`, bits 0 and 1) is safe because neither bit is

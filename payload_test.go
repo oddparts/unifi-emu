@@ -225,7 +225,7 @@ func TestFWCapsFollowsTheFirmwareBranch(t *testing.T) {
 		want  int
 		why   string
 	}{
-		{"U7PRO", -402850113, "uap on the captured 8.6.11.18870"},
+		{"U7PRO", 3892117183, "uap on the captured 8.6.11.18870, sent unsigned"},
 		{"UGW3", 4378627, "ugw on the captured 4.4.57.5578372"},
 		{"UGW4", 4378627, "same ugw firmware as UGW3"},
 		{"UGWXG", placeholderFWCaps, "ugw on 4.4.57.5578378, which nobody captured"},

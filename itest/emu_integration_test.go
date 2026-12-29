@@ -55,6 +55,7 @@ func TestClassicUXGLive(t *testing.T) {
 	}
 	adoptAndWaitConnected(t, h.ctx, h, client, spec.Model, spec.MAC)
 	requireLANEditable(t, h.ctx, client)
+	waitConfigApplied(t, h.ctx, client, spec.MAC)
 }
 
 // requireLANEditable renames the default LAN, which the controller refuses
@@ -88,6 +89,34 @@ func requireLANEditable(t *testing.T, ctx context.Context, client *adopt.Client)
 	t.Fatalf("no default LAN in %s", body)
 }
 
+// waitConfigApplied waits until the controller says the device runs the last
+// configuration it was sent.
+func waitConfigApplied(t *testing.T, ctx context.Context, client *adopt.Client, mac string) {
+	t.Helper()
+	deadline := time.Now().Add(time.Minute)
+	for {
+		status, body, err := client.DoRaw(ctx, http.MethodGet, "/api/s/default/stat/device/"+mac, nil)
+		if err != nil {
+			t.Fatalf("read %s: HTTP %d: %v", mac, status, err)
+		}
+		var list struct {
+			Data []struct {
+				Applied *bool `json:"last_config_applied_successfully"`
+			} `json:"data"`
+		}
+		if err := json.Unmarshal(body, &list); err != nil {
+			t.Fatal(err)
+		}
+		if len(list.Data) == 1 && list.Data[0].Applied != nil && *list.Data[0].Applied {
+			return
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("the controller never said %s applied its configuration", mac)
+		}
+		time.Sleep(2 * time.Second)
+	}
+}
+
 // fleetSpecs is the integration-test fleet: exactly one gateway (the controller
 // allows one per site), two switches, and two access points. The reported IPs are
 // distinct but arbitrary because the controller never routes to them.
@@ -112,6 +141,9 @@ func TestClassicFleetLive(t *testing.T) {
 	// seconds old, so adopt one device fully before moving to the next.
 	for _, spec := range fleetSpecs {
 		adoptAndWaitConnected(t, h.ctx, h, client, spec.Model, spec.MAC)
+		if profile, _ := catalog.Profile(spec.Model); profile.Type == "uap" {
+			waitConfigApplied(t, h.ctx, client, spec.MAC)
+		}
 	}
 }
 

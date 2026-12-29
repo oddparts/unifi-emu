@@ -1,0 +1,20 @@
+{
+  "cfgversion": "text",
+  "default": true,
+  "fw_caps": 1,
+  "hostname": "text",
+  "inform_url": "text",
+  "isolated": true,
+  "locating": true,
+  "mac": "text",
+  "model": "text",
+  "model_display": "text",
+  "selfrun_beacon": true,
+  "serial": "text",
+  "state": 1,
+  "time": 1,
+  "udapi_caps": 1,
+  "udapi_version": {},
+  "uptime": 1,
+  "version": "text"
+}

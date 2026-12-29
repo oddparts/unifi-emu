@@ -84,7 +84,7 @@ func TestAdoptedPayloadUSW(t *testing.T) {
 		t.Fatalf("port_table missing or empty: %v", m["port_table"])
 	}
 	if _, ok := m["system-stats"]; ok {
-		t.Errorf("system-stats present on a switch; that is ugw-only")
+		t.Errorf("system-stats present on a switch, which has no recording to show it")
 	}
 }
 
