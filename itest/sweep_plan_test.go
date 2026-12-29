@@ -87,7 +87,42 @@ func planSweep(models []string, typeOf func(string) (string, bool), maxPerBatch 
 	return batches, nil
 }
 
+// shardModels returns shard "i/n" (1-based) of models, so a scheduled sweep
+// can split the catalogue across jobs. Taking every nth model spreads the
+// gateways, which cost a boot each. An empty spec is everything.
+func shardModels(models []string, spec string) ([]string, error) {
+	if spec == "" {
+		return models, nil
+	}
+	var i, n int
+	if _, err := fmt.Sscanf(spec, "%d/%d", &i, &n); err != nil || i < 1 || i > n || fmt.Sprintf("%d/%d", i, n) != spec {
+		return nil, fmt.Errorf("shard %q: want i/n with 1 <= i <= n", spec)
+	}
+	var out []string
+	for k := i - 1; k < len(models); k += n {
+		out = append(out, models[k])
+	}
+	return out, nil
+}
+
 // --- unit tests (no container runtime needed) ---
+
+func TestShardModels(t *testing.T) {
+	models := []string{"a", "b", "c", "d", "e"}
+	for spec, want := range map[string][]string{
+		"": models, "1/2": {"a", "c", "e"}, "2/2": {"b", "d"}, "5/6": {"e"}, "6/6": nil,
+	} {
+		got, err := shardModels(models, spec)
+		if err != nil || !reflect.DeepEqual(got, want) {
+			t.Errorf("shardModels(%q) = %v, %v; want %v", spec, got, err, want)
+		}
+	}
+	for _, spec := range []string{"0/2", "3/2", "1", "1/2x", "a/b"} {
+		if _, err := shardModels(models, spec); err == nil {
+			t.Errorf("shardModels(%q) accepted a bad shard", spec)
+		}
+	}
+}
 
 func TestPlanSweepInvariants(t *testing.T) {
 	types := map[string]string{

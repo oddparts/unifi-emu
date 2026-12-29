@@ -29,6 +29,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/moby/moby/api/types/container"
 	"github.com/testcontainers/testcontainers-go"
 	"oddparts.dev/unifi-emu/catalog"
 	"oddparts.dev/unifi-emu/internal/adopt"
@@ -39,6 +40,7 @@ const (
 	sweepBatchEnv    = "UNIFI_EMU_ITEST_SWEEP_BATCH"
 	sweepParallelEnv = "UNIFI_EMU_ITEST_SWEEP_PARALLEL"
 	sweepModelsEnv   = "UNIFI_EMU_ITEST_SWEEP_MODELS"
+	sweepShardEnv    = "UNIFI_EMU_ITEST_SWEEP_SHARD"
 	sweepSite        = "default"
 
 	// sweepSettle is how long a batch gets for every device to appear. A
@@ -52,7 +54,25 @@ const (
 	// every model would otherwise re-boot once per model and run for hours;
 	// what is truncated is always logged.
 	sweepRetestLimit = 24
+
+	// A sweep runs controllers side by side and unattended, so each is
+	// capped rather than left to size itself to the host.
+	sweepControllerCPUs   = 4
+	sweepControllerMemory = 4 << 30
 )
+
+// startSweepHarness is startClassicHarness with a resource-capped controller.
+func startSweepHarness(t *testing.T) *itestHarness {
+	t.Helper()
+	h := newITestHarness(t, 20*time.Minute)
+	request := classicContainerRequest(h.network.Name, loadITestImages().classic)
+	request.HostConfigModifier = func(cfg *container.HostConfig) {
+		cfg.NanoCPUs = sweepControllerCPUs * 1e9
+		cfg.Memory = sweepControllerMemory
+	}
+	h.startController(request, "8443/tcp")
+	return h
+}
 
 // TestClassicCatalogSweepLive checks that every model in the catalog reaches a
 // controller document. This is the cheap tier and the one that finds models
@@ -218,7 +238,10 @@ func runCatalogSweep(t *testing.T, tier string, defaultBatch int) {
 		profile, ok := catalog.Profile(model)
 		return profile.Type, ok
 	}
-	models := sweepModels(t)
+	models, err := shardModels(sweepModels(t), os.Getenv(sweepShardEnv))
+	if err != nil {
+		t.Fatalf("%s: %v", sweepShardEnv, err)
+	}
 	if tier == "adoption" {
 		models = withoutAdoptionExceptions(t, models)
 	}
@@ -301,7 +324,7 @@ func runSweepBatch(
 		outcomes[i] = sweepOutcome{Model: model, Type: modelType, MAC: macs[i], Batch: batch.Index}
 	}
 
-	h := startClassicHarness(t)
+	h := startSweepHarness(t)
 	h.emulatorImage = emulatorImage
 	h.startEmulatorModels(strings.Join(batch.Models, ","))
 	client := adopt.New(h.apiURL, adopt.Classic)
@@ -420,7 +443,7 @@ func confirmSweepFailures(
 				index := byModel[model]
 				outcome := outcomes[index]
 
-				h := startClassicHarness(t)
+				h := startSweepHarness(t)
 				h.emulatorImage = emulatorImage
 				h.startEmulatorModels(model)
 				client := adopt.New(h.apiURL, adopt.Classic)
