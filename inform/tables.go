@@ -40,6 +40,11 @@ func portTable(desc Descriptor) []map[string]any {
 			// is no guide: it marks port 1 on every model.
 			"poe_enable": p.PoECaps > 0,
 		})
+		// The controller renders a port's switch.port.<n>.poe line only
+		// for a port that says it can switch PoE.
+		if p.PoECaps > 0 {
+			table[len(table)-1]["port_poe"] = true
+		}
 	}
 	return table
 }

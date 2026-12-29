@@ -37,6 +37,11 @@ func indexes(cfg map[string]string, prefix string) []int {
 	return out
 }
 
+// poeModes maps a switch.port.<n>.poe value to the controller's poe_mode.
+var poeModes = map[string]string{
+	"auto": "auto", "shutdown": "off", "passive24v": "pasv24", "passthrough": "passthrough",
+}
+
 // applyPortSettings overlays each switch.port.<n> and switch.vlan.<v> line of
 // the running config onto the port_table rows.
 func applyPortSettings(table []map[string]any, cfg map[string]string) {
@@ -61,6 +66,9 @@ func applyPortSettings(table []map[string]any, cfg map[string]string) {
 			if n, err := strconv.Atoi(cfg[p+"speed"]); err == nil {
 				row["speed"] = n
 			}
+		}
+		if mode, ok := poeModes[cfg[p+"poe"]]; ok && row["port_poe"] == true {
+			row["poe_mode"], row["poe_enable"] = mode, mode != "off"
 		}
 		enabled := cfg[p+"status"] != "disabled"
 		row["enable"] = enabled

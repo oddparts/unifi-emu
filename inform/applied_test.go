@@ -100,3 +100,34 @@ func TestPortSettingsSurviveRestartAndFactoryReset(t *testing.T) {
 		t.Errorf("pvid = %v after factory reset, want none", row["pvid"])
 	}
 }
+
+func TestPortTableReportsPushedPoEMode(t *testing.T) {
+	d := switchDesc(10)
+	for i := range d.Ports[:8] {
+		d.Ports[i].PoECaps = 7
+	}
+	s := NewSession(d, testInformURL, testClock)
+	adopt(s)
+
+	// Without port_poe the controller never renders a poe line at all.
+	ports := rows(t, s, "port_table", "port_idx")
+	wantFields(t, "PoE port", ports["1"], map[string]any{"port_poe": true, "poe_enable": true})
+	if _, ok := ports["9"]["port_poe"]; ok {
+		t.Error("a port that sources no PoE claims port_poe")
+	}
+
+	push(t, s, "usw-poe.json")
+	ports = rows(t, s, "port_table", "port_idx")
+	for idx, want := range map[string]map[string]any{
+		"1": {"poe_mode": "auto", "poe_enable": true},
+		"3": {"poe_mode": "pasv24", "poe_enable": true},
+		"6": {"poe_mode": "off", "poe_enable": false},
+	} {
+		wantFields(t, "port "+idx, ports[idx], want)
+	}
+
+	// The push recorded after the overrides were removed.
+	push(t, s, "usw-default.json")
+	wantFields(t, "port 6 after reset", rows(t, s, "port_table", "port_idx")["6"],
+		map[string]any{"name": "Port 6", "poe_mode": "auto", "poe_enable": true})
+}
