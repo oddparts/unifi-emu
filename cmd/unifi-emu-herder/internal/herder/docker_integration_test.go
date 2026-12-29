@@ -98,19 +98,21 @@ func newDockerITest(t *testing.T) *dockerITest {
 	return it
 }
 
-// requireAMD64Fixture gates the mapped-runtime cases. An opaque runtime is
-// always a digest-pinned linux/amd64 image, and the preflight enforces that, so
-// on a non-amd64 daemon these cases cannot run -- skipping says so instead of
-// reporting a contract violation as a code failure.
-func (it *dockerITest) requireAMD64Fixture() {
+// requireNativeFixture gates the mapped-runtime cases: the preflight takes an
+// opaque runtime only in the daemon's own architecture.
+func (it *dockerITest) requireNativeFixture() {
 	it.t.Helper()
 	inspect, err := it.api.ImageInspect(it.ctx, it.fixture)
 	if err != nil {
 		it.t.Fatalf("inspect the fixture image: %v", err)
 	}
-	if inspect.Os != "linux" || inspect.Architecture != "amd64" {
-		it.t.Skipf("the fixture image is %s/%s; the opaque-runtime contract needs linux/amd64",
-			inspect.Os, inspect.Architecture)
+	version, err := it.api.ServerVersion(it.ctx, client.ServerVersionOptions{})
+	if err != nil {
+		it.t.Fatalf("server version: %v", err)
+	}
+	if want := targetArch(version); inspect.Os != "linux" || inspect.Architecture != want {
+		it.t.Skipf("the fixture image is %s/%s; this daemon needs linux/%s",
+			inspect.Os, inspect.Architecture, want)
 	}
 }
 
@@ -445,7 +447,7 @@ func TestDockerAllSyntheticRequestStartsOneContainer(t *testing.T) {
 
 func TestDockerMixedRequestStartsOneSyntheticPlusOnePerMappedDevice(t *testing.T) {
 	it := newDockerITest(t)
-	it.requireAMD64Fixture()
+	it.requireNativeFixture()
 	config := it.fixtureConfig("UXGENT")
 	signals := make(chan os.Signal, 4)
 	exit, events, stderr := it.runHerder(
@@ -468,7 +470,7 @@ func TestDockerMixedRequestStartsOneSyntheticPlusOnePerMappedDevice(t *testing.T
 
 func TestDockerReadyIdentitiesMatchTheRequestAfterCanonicalization(t *testing.T) {
 	it := newDockerITest(t)
-	it.requireAMD64Fixture()
+	it.requireNativeFixture()
 	config := it.fixtureConfig("UXGENT")
 	signals := make(chan os.Signal, 4)
 	exit, events, stderr := it.runHerder(
@@ -490,7 +492,7 @@ func TestDockerReadyIdentitiesMatchTheRequestAfterCanonicalization(t *testing.T)
 
 func TestDockerNoEventNamesTheFixtureImage(t *testing.T) {
 	it := newDockerITest(t)
-	it.requireAMD64Fixture()
+	it.requireNativeFixture()
 	config := it.fixtureConfig("UXGENT")
 	signals := make(chan os.Signal, 4)
 	_, events, _ := it.runHerder(
@@ -705,7 +707,7 @@ func (w *writerFuncT) String() string {
 // no container may survive it.
 func TestDockerAPreReadyDeviceDeathRemovesEveryContainer(t *testing.T) {
 	it := newDockerITest(t)
-	it.requireAMD64Fixture()
+	it.requireNativeFixture()
 	config := it.fixtureConfig("UXGENT")
 
 	stop := make(chan struct{})

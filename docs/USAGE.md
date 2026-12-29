@@ -61,6 +61,9 @@ from `~/.docker/config.json`, `$DOCKER_CONFIG/config.json` or
 the pull goes ahead without one, and only a pull that then fails says so. The
 credential itself never appears in the output.
 
+An image mapped by the runtime configuration must match the Docker daemon's
+architecture, amd64 or arm64. Any other combination fails with `image_invalid`.
+
 ### Driving the herder from Go
 
 A Go test harness doesn't need its own wrapper around the process. The
