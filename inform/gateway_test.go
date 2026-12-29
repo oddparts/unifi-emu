@@ -88,6 +88,31 @@ func TestGatewayIfTableListsTheUplinkInterfaces(t *testing.T) {
 	}
 }
 
+// The controller refuses to edit the default LAN while the WAN address lies
+// inside it. The bridge and the device keep the address they were given.
+func TestGatewayWANAddressStaysOutOfTheDefaultLAN(t *testing.T) {
+	for ip, want := range map[string]string{
+		"192.168.1.100": "192.0.2.100",
+		"172.18.0.4":    "172.18.0.4",
+	} {
+		d := uxgDesc()
+		d.IP = ip
+		s := NewSession(d, testInformURL, testClock)
+		adopt(s)
+		m := decode(t, s)
+		if got := m["if_table"].([]any)[0].(map[string]any)["ip"]; got != want {
+			t.Errorf("%s: WAN interface ip = %v, want %s", ip, got, want)
+		}
+		networks := m["network_table"].([]any)
+		if got := networks[0].(map[string]any)["address"]; got != want+"/24" {
+			t.Errorf("%s: WAN network address = %v, want %s/24", ip, got, want)
+		}
+		if got := networks[1].(map[string]any)["address"]; got != ip+"/24" || m["ip"] != ip {
+			t.Errorf("%s: br0 = %v and ip = %v, want the given address", ip, got, m["ip"])
+		}
+	}
+}
+
 // A switch reports one interface, its management interface, and says how
 // many ports sit behind it: a real 32-port aggregation switch sends a single
 // eth0 row with num_port 32, not thirty-two rows. One row per port would be

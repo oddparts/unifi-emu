@@ -4,7 +4,9 @@ package itest
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
+	"net/http"
 	"strings"
 	"testing"
 	"time"
@@ -28,6 +30,7 @@ func TestClassicUGWLive(t *testing.T) {
 		t.Fatalf("login: %v", err)
 	}
 	adoptAndWaitConnected(t, h.ctx, h, client, spec.Model, spec.MAC)
+	requireLANEditable(t, h.ctx, client)
 }
 
 // TestClassicUXGLive adopts a next-gen gateway (UXGENT / "Gateway Enterprise",
@@ -51,6 +54,38 @@ func TestClassicUXGLive(t *testing.T) {
 		t.Fatalf("login: %v", err)
 	}
 	adoptAndWaitConnected(t, h.ctx, h, client, spec.Model, spec.MAC)
+	requireLANEditable(t, h.ctx, client)
+}
+
+// requireLANEditable renames the default LAN, which the controller refuses
+// while the gateway's WAN address lies inside it.
+func requireLANEditable(t *testing.T, ctx context.Context, client *adopt.Client) {
+	t.Helper()
+	const path = "/api/s/default/rest/networkconf"
+	status, body, err := client.DoRaw(ctx, http.MethodGet, path, nil)
+	if err != nil {
+		t.Fatalf("list networks: HTTP %d: %v", status, err)
+	}
+	var list struct {
+		Data []struct {
+			ID      string `json:"_id"`
+			Purpose string `json:"purpose"`
+		} `json:"data"`
+	}
+	if err := json.Unmarshal(body, &list); err != nil {
+		t.Fatal(err)
+	}
+	for _, network := range list.Data {
+		if network.Purpose != "corporate" {
+			continue
+		}
+		status, body, err := client.DoRaw(ctx, http.MethodPut, path+"/"+network.ID, map[string]any{"name": "Renamed"})
+		if err != nil || status != http.StatusOK {
+			t.Fatalf("rename the default LAN: HTTP %d %s: %v", status, body, err)
+		}
+		return
+	}
+	t.Fatalf("no default LAN in %s", body)
 }
 
 // fleetSpecs is the integration-test fleet: exactly one gateway (the controller

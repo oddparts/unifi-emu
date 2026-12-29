@@ -277,6 +277,17 @@ const (
 	uplinkGateway    = "127.0.0.1"
 )
 
+// wanIP is the address a gateway reports on its WAN interfaces. The controller
+// refuses every edit of the default LAN while that address lies inside it, so
+// an address from there is moved to the documentation range.
+func wanIP(desc Descriptor) string {
+	ip := net.ParseIP(desc.IP).To4()
+	if ip == nil || ip[0] != 192 || ip[1] != 168 || ip[2] != 1 {
+		return desc.IP
+	}
+	return net.IPv4(192, 0, 2, ip[3]).String()
+}
+
 // gatewayIfTable is one entry per uplink port, each carrying what the
 // controller reads off a WAN interface and a real gateway sends: the port it
 // sits on, the default route learned through it, and its reachability.
@@ -287,6 +298,7 @@ func gatewayIfTable(desc Descriptor) []map[string]any {
 			continue
 		}
 		e := ifEntry(desc, p.IfName, p.Media, 1)
+		e["ip"] = wanIP(desc)
 		e["comment"] = p.Name
 		e["physical_ports"] = []int{p.PortIdx}
 		e["nameservers"] = []string{uplinkNameserver}
@@ -340,17 +352,17 @@ func networkTable(desc Descriptor) []map[string]any {
 		if !p.IsUplink {
 			continue
 		}
-		table = append(table, networkEntry(desc, p.IfName, mediaSpeed(p.Media), "full"))
+		table = append(table, networkEntry(desc, p.IfName, wanIP(desc), mediaSpeed(p.Media), "full"))
 	}
 	// A bridge reports the link fields a bridge has, which is to say
 	// placeholders: 10 Mb, half duplex, as a real one does.
-	lan := networkEntry(desc, "br0", 10, "half")
+	lan := networkEntry(desc, "br0", desc.IP, 10, "half")
 	lan["active_dhcp_lease_count"] = 0
 	return append(table, lan)
 }
 
-func networkEntry(desc Descriptor, name string, speed int, duplex string) map[string]any {
-	cidr := desc.IP + "/24"
+func networkEntry(desc Descriptor, name, ip string, speed int, duplex string) map[string]any {
+	cidr := ip + "/24"
 	return map[string]any{
 		"name":                 name,
 		"mac":                  desc.MAC,
