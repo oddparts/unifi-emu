@@ -33,6 +33,7 @@ type fakeDocker struct {
 	inspectErr  error
 	pullErr     error
 	pulled      []string
+	pullAuth    []string // the registry auth each pull carried
 	inspected   []string
 	networkSeen []string
 	// containers is the daemon's inventory. ContainerList applies the caller's
@@ -63,8 +64,9 @@ func (f *fakeDocker) NetworkInspect(_ context.Context, name string, _ client.Net
 	return client.NetworkInspectResult{}, nil
 }
 
-func (f *fakeDocker) ImagePull(_ context.Context, ref string, _ client.ImagePullOptions) (client.ImagePullResponse, error) {
+func (f *fakeDocker) ImagePull(_ context.Context, ref string, opts client.ImagePullOptions) (client.ImagePullResponse, error) {
 	f.pulled = append(f.pulled, ref)
+	f.pullAuth = append(f.pullAuth, opts.RegistryAuth)
 	if f.pullErr != nil {
 		return nil, f.pullErr
 	}

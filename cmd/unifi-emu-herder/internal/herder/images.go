@@ -3,6 +3,7 @@ package herder
 import (
 	"context"
 	"errors"
+	"fmt"
 	"regexp"
 	"runtime"
 	"strings"
@@ -119,8 +120,10 @@ func isPodman(v client.ServerVersionResult) bool {
 // not a missing image, so the failure falls back to the local copy; only an
 // image that is neither pullable nor present is image_pull_failed.
 func pull(ctx context.Context, api DockerAPI, ref string) error {
+	// Public images still pull without a login that cannot be read.
+	login, loginErr := loginFor(ref)
 	pullErr := func() error {
-		resp, err := api.ImagePull(ctx, ref, client.ImagePullOptions{})
+		resp, err := api.ImagePull(ctx, ref, client.ImagePullOptions{RegistryAuth: login.header})
 		if err != nil {
 			return err
 		}
@@ -133,9 +136,13 @@ func pull(ctx context.Context, api DockerAPI, ref string) error {
 	// The startup deadline outranks everything: a registry stall must be
 	// reported as the timeout it is, not as a missing image.
 	if errors.Is(pullErr, context.DeadlineExceeded) || errors.Is(pullErr, context.Canceled) {
-		return wrapf(pullErr, CodeStartupTimeout, PhasePull, "pull %s: %v", ref, pullErr)
+		return wrapf(pullErr, CodeStartupTimeout, PhasePull, "pull %s: %v", ref, login.scrub(pullErr))
 	}
 	if _, err := api.ImageInspect(ctx, ref); err != nil {
+		pullErr = login.scrub(pullErr)
+		if loginErr != nil {
+			pullErr = fmt.Errorf("%w (pulled without a login: %w)", pullErr, loginErr)
+		}
 		return wrapf(pullErr, CodeImagePullFailed, PhasePull, "pull %s: %v", ref, pullErr)
 	}
 	return nil

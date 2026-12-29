@@ -53,6 +53,14 @@ reads only a context's Docker host, not its TLS material, so a TLS endpoint
 still needs `DOCKER_HOST` with `DOCKER_TLS_VERIFY` and `DOCKER_CERT_PATH`.
 A `tc.host` entry in `~/.testcontainers.properties` overrides all of the above.
 
+### Private images
+
+The herder pulls with the login `docker login` stored for the image's registry,
+from `~/.docker/config.json`, `$DOCKER_CONFIG/config.json` or
+`DOCKER_AUTH_CONFIG`, credential helpers included. If the login cannot be read,
+the pull goes ahead without one, and only a pull that then fails says so. The
+credential itself never appears in the output.
+
 ### Driving the herder from Go
 
 A Go test harness doesn't need its own wrapper around the process. The
