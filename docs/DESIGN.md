@@ -175,7 +175,7 @@ UOS image (which has no demo devices).
 - AP-side + adoption state machine (C): <https://github.com/dachsbaerli/OpenUniFi>
   (read `ADOPTION_FIX.md` in full, plus `src/crypto.c`, `src/inform.c`).
 - Protocol write-up: <https://jrjparks.github.io/unofficial-unifi-guide/protocols/inform.html>
-- Consumers: <https://github.com/ubiquiti-community/go-unifi>,
-  <https://github.com/ubiquiti-community/terraform-provider-unifi>
+- Consumers: <https://github.com/oddparts/go-unifi>,
+  <https://github.com/oddparts/terraform-provider-unifi>
 - Controller test images: `ghcr.io/oddparts/unifi-os-server` (`:sim`, `:seeded`),
   `ghcr.io/oddparts/unifi-network` (`:sim`).

@@ -8,6 +8,11 @@ Fake UniFi devices that speak the real inform protocol and get adopted by a real
 controller. It gives an integration test a deterministic fleet of APs, switches,
 and gateways — controllable, reproducible, and without any hardware.
 
+It is for developers whose software talks to a UniFi controller, or to UniFi
+devices. To start, you need Docker and a controller to point it at.
+[unifi-containers][containers] has ready-made ones, and
+[oddparts.dev/unifi](https://oddparts.dev/unifi) shows how the pieces fit.
+
 > **unifi-emu moved from `github.com/jamesbraid/unifi-emu`.** From 0.7.0 the
 > module is `oddparts.dev/unifi-emu`, the image is `ghcr.io/oddparts/unifi-emu`
 > and the herder action is `oddparts/unifi-emu/.github/actions/install-herder`.
@@ -49,21 +54,33 @@ firmware upgrade by faking the reboot.
 
 ## Quick start
 
-```sh
-go test ./...                                  # unit tests, no runtime needed
+Start a throwaway controller and give it an access point and a switch:
 
-docker build -f Containerfile -t unifi-emu:dev .
-docker run --rm unifi-emu:dev -inform http://CONTROLLER:8080/inform
+```sh
+docker network create unifi
+docker run -d --name controller --network unifi -p 127.0.0.1:8443:8443 \
+  ghcr.io/oddparts/unifi-network:seeded
+until [ "$(docker inspect -f '{{.State.Health.Status}}' controller)" = healthy ]; do sleep 5; done
+
+docker run -d --name devices --network unifi \
+  -e SIM_MODELS=U7PRO,USM8P \
+  -e SIM_ADOPT=1 -e SIM_ADOPT_URL=https://controller:8443 \
+  -e SIM_ADOPT_USERNAME=admin -e SIM_ADOPT_PASSWORD=unifi-containers-seeded \
+  ghcr.io/oddparts/unifi-emu:latest -inform http://controller:8080/inform
+until docker logs devices 2>&1 | grep 'devices connected'; do sleep 5; done
 ```
 
-The image bakes a default fleet, so a bare `docker run` boots it. Pick models
-with `-e SIM_MODELS=U7PRO,USM8P:2,UGW3` (MAC and IP are derived), or hand it a
-full fleet with `-e SIM_DEVICES="$(cat fleet.yaml)"`.
+Both now show as connected at <https://localhost:8443>, user `admin`, password
+`unifi-containers-seeded`. Remove everything with
+`docker rm -fv controller devices && docker network rm unifi`.
 
-Pull the image or install the herder:
+Leave out the `SIM_ADOPT` lines to adopt the devices yourself, and `SIM_MODELS`
+to get a default fleet.
+
+From Go, use the library, or the herder to start devices as containers:
 
 ```sh
-docker pull ghcr.io/oddparts/unifi-emu:latest
+go get oddparts.dev/unifi-emu@latest
 go install oddparts.dev/unifi-emu/cmd/unifi-emu-herder@latest
 ```
 
@@ -94,5 +111,6 @@ permanently disconnected. The whole point is real, connected, adoptable devices.
 
 MIT — see [LICENSE](LICENSE).
 
-[go-unifi]: https://github.com/ubiquiti-community/go-unifi
-[tf]: https://github.com/ubiquiti-community/terraform-provider-unifi
+[containers]: https://github.com/oddparts/unifi-containers
+[go-unifi]: https://github.com/oddparts/go-unifi
+[tf]: https://github.com/oddparts/terraform-provider-unifi
