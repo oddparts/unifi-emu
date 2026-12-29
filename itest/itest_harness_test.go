@@ -5,14 +5,12 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"regexp"
 	"runtime"
 	"strings"
 	"testing"
-	"time"
 
-	"github.com/moby/moby/api/types/container"
 	"github.com/testcontainers/testcontainers-go"
-	"github.com/testcontainers/testcontainers-go/wait"
 	emu "oddparts.dev/unifi-emu"
 	"oddparts.dev/unifi-emu/internal/dockerhost"
 )
@@ -22,13 +20,12 @@ import (
 // leaves it in the same place whichever package ran it.
 const repoRoot = ".."
 
+// Images from unifi-containers' pins.json, by digest because the tags are
+// rebuilt in place. Network 11 ships only inside UniFi OS Server 6.
 const (
-	defaultClassicImage = "ghcr.io/oddparts/unifi-network:sim"
-	defaultUOSImage     = "ghcr.io/oddparts/unifi-os-server:seeded"
-	// Network 11 ships only inside UniFi OS Server 6. Pinned by digest:
-	// the tag slides with each release candidate.
-	defaultNetwork11Image = "ghcr.io/oddparts/unifi-os-server:6.0.21-rc-seeded" +
-		"@sha256:7311cdf67992168d9d5352ec423e9d5fe4306dba1ae1395ea6ff3e5283d07891"
+	defaultClassicImage   = "ghcr.io/oddparts/unifi-network:10.6.111-sim@sha256:6aa8dacc2ee2c95a3873cd1fed19c36292ba9ee1a15316e6300832e1fbdbba1f"                // renovate: datasource=docker
+	defaultUOSImage       = "ghcr.io/oddparts/unifi-os-server:10.6.109-uos6.0.24-seeded@sha256:3a6855d916ad342193e324ea31990a2e2fb9ba8a5f2fbf92085170da755f5152" // renovate: datasource=docker
+	defaultNetwork11Image = "ghcr.io/oddparts/unifi-os-server:11.1.61-uos6.0.24-seeded@sha256:56199c44b76d9f2139602271b013cfd17fdb5cc1b7698e3632a53dc942f0fa50"  // renovate: datasource=docker
 )
 
 type itestImages struct {
@@ -98,35 +95,6 @@ func writeJSON(path string, value any) error {
 		return err
 	}
 	return os.WriteFile(path, body, 0o644)
-}
-
-func classicContainerRequest(networkName, image string) testcontainers.ContainerRequest {
-	return testcontainers.ContainerRequest{
-		Image:        image,
-		ExposedPorts: []string{"8443/tcp"},
-		Networks:     []string{networkName},
-		NetworkAliases: map[string][]string{
-			networkName: {"controller"},
-		},
-		WaitingFor: wait.ForHealthCheck().
-			WithPollInterval(time.Second).
-			WithStartupTimeout(5 * time.Minute),
-	}
-}
-
-func uosContainerRequest(networkName, image string) testcontainers.ContainerRequest {
-	return testcontainers.ContainerRequest{
-		Image:        image,
-		ExposedPorts: []string{"443/tcp"},
-		Networks:     []string{networkName},
-		NetworkAliases: map[string][]string{
-			networkName: {"controller"},
-		},
-		WaitingFor: wait.ForHealthCheck().
-			WithPollInterval(time.Second).
-			WithStartupTimeout(10 * time.Minute),
-		HostConfigModifier: applyUOSHostConfig,
-	}
 }
 
 // baseEmulatorRequest builds the container request common to every launch
@@ -261,30 +229,6 @@ func emulatorBuildArgs(goarch string) map[string]*string {
 	}
 }
 
-func applyUOSHostConfig(cfg *container.HostConfig) {
-	cfg.CgroupnsMode = container.CgroupnsModeHost
-	cfg.Binds = []string{"/sys/fs/cgroup:/sys/fs/cgroup:rw"}
-	cfg.CapDrop = []string{"ALL"}
-	cfg.CapAdd = []string{
-		"SYS_ADMIN", "NET_ADMIN", "NET_RAW", "NET_BIND_SERVICE",
-		"DAC_OVERRIDE", "DAC_READ_SEARCH", "FOWNER", "CHOWN",
-		"SETUID", "SETGID", "KILL", "SYS_CHROOT", "SYS_PTRACE",
-		"SYS_RESOURCE", "AUDIT_WRITE", "MKNOD",
-		// UniFi OS Server 6 needs SETPCAP and the unconfined AppArmor
-		// profile below to boot. 5.x runs the same either way. Both come
-		// from the image's org.unifi-containers.runtime label.
-		"SETPCAP",
-	}
-	cfg.SecurityOpt = []string{"apparmor=unconfined"}
-	cfg.Tmpfs = map[string]string{
-		"/run":               "exec",
-		"/run/lock":          "",
-		"/tmp":               "exec",
-		"/var/lib/journal":   "",
-		"/var/opt/unifi/tmp": "size=64m",
-	}
-}
-
 func TestLoadITestImagesUsesOverrides(t *testing.T) {
 	t.Setenv("UNIFI_EMU_ITEST_CLASSIC_IMAGE", "example/classic:test")
 	t.Setenv("UNIFI_EMU_ITEST_UOS_IMAGE", "example/uos:test")
@@ -303,6 +247,8 @@ func TestLoadITestImagesUsesOverrides(t *testing.T) {
 	}
 }
 
+var pinnedImage = regexp.MustCompile(`^ghcr\.io/oddparts/[a-z-]+:[^@]+@sha256:[0-9a-f]{64}$`)
+
 func TestLoadITestImagesUsesDefaults(t *testing.T) {
 	t.Setenv("UNIFI_EMU_ITEST_CLASSIC_IMAGE", "")
 	t.Setenv("UNIFI_EMU_ITEST_UOS_IMAGE", "")
@@ -310,56 +256,12 @@ func TestLoadITestImagesUsesDefaults(t *testing.T) {
 	t.Setenv("UNIFI_EMU_ITEST_EMULATOR_IMAGE", "")
 
 	got := loadITestImages()
-	if got.classic != "ghcr.io/oddparts/unifi-network:sim" {
-		t.Fatalf("classic image = %q", got.classic)
-	}
-	if got.uos != "ghcr.io/oddparts/unifi-os-server:seeded" {
-		t.Fatalf("UOS image = %q", got.uos)
-	}
-	if !strings.Contains(got.network11, "6.0.21-rc-seeded@sha256:") {
-		t.Fatalf("Network 11 image = %q, want the pinned 6.0.21 RC digest", got.network11)
+	for _, image := range []string{got.classic, got.uos, got.network11} {
+		if !pinnedImage.MatchString(image) {
+			t.Errorf("default image %q has no digest: a tag slides under the tests", image)
+		}
 	}
 	if got.emulator != "" {
 		t.Fatalf("emulator image = %q, want source build", got.emulator)
-	}
-}
-
-func TestApplyUOSHostConfig(t *testing.T) {
-	cfg := new(container.HostConfig)
-	applyUOSHostConfig(cfg)
-
-	if string(cfg.CgroupnsMode) != "host" {
-		t.Fatalf("cgroup namespace = %q, want host", cfg.CgroupnsMode)
-	}
-	wantBinds := []string{"/sys/fs/cgroup:/sys/fs/cgroup:rw"}
-	if !reflect.DeepEqual(cfg.Binds, wantBinds) {
-		t.Fatalf("binds = %#v, want %#v", cfg.Binds, wantBinds)
-	}
-	wantDrop := []string{"ALL"}
-	if !reflect.DeepEqual([]string(cfg.CapDrop), wantDrop) {
-		t.Fatalf("cap drop = %#v, want %#v", cfg.CapDrop, wantDrop)
-	}
-	wantAdd := []string{
-		"SYS_ADMIN", "NET_ADMIN", "NET_RAW", "NET_BIND_SERVICE",
-		"DAC_OVERRIDE", "DAC_READ_SEARCH", "FOWNER", "CHOWN",
-		"SETUID", "SETGID", "KILL", "SYS_CHROOT", "SYS_PTRACE",
-		"SYS_RESOURCE", "AUDIT_WRITE", "MKNOD", "SETPCAP",
-	}
-	if !reflect.DeepEqual([]string(cfg.CapAdd), wantAdd) {
-		t.Fatalf("cap add = %#v, want %#v", cfg.CapAdd, wantAdd)
-	}
-	wantSecurity := []string{"apparmor=unconfined"}
-	if !reflect.DeepEqual(cfg.SecurityOpt, wantSecurity) {
-		t.Fatalf("security opts = %#v, want %#v", cfg.SecurityOpt, wantSecurity)
-	}
-	wantTmpfs := map[string]string{
-		"/run":               "exec",
-		"/run/lock":          "",
-		"/tmp":               "exec",
-		"/var/lib/journal":   "",
-		"/var/opt/unifi/tmp": "size=64m",
-	}
-	if !reflect.DeepEqual(cfg.Tmpfs, wantTmpfs) {
-		t.Fatalf("tmpfs = %#v, want %#v", cfg.Tmpfs, wantTmpfs)
 	}
 }

@@ -30,6 +30,7 @@ import (
 	"time"
 
 	"github.com/moby/moby/api/types/container"
+	"github.com/moby/moby/client"
 	"github.com/testcontainers/testcontainers-go"
 	"oddparts.dev/unifi-emu/catalog"
 	"oddparts.dev/unifi-emu/internal/adopt"
@@ -62,15 +63,24 @@ const (
 )
 
 // startSweepHarness is startClassicHarness with a resource-capped controller.
+// testkit takes no limits, so they are set once it is up.
 func startSweepHarness(t *testing.T) *itestHarness {
 	t.Helper()
-	h := newITestHarness(t, 20*time.Minute)
-	request := classicContainerRequest(h.network.Name, loadITestImages().classic)
-	request.HostConfigModifier = func(cfg *container.HostConfig) {
-		cfg.NanoCPUs = sweepControllerCPUs * 1e9
-		cfg.Memory = sweepControllerMemory
+	h := startHarness(t, loadITestImages().classic, 20*time.Minute)
+	provider, err := testcontainers.NewDockerProvider()
+	if err != nil {
+		t.Fatalf("connect to the container runtime: %v", err)
 	}
-	h.startController(request, "8443/tcp")
+	defer func() { _ = provider.Close() }()
+	if _, err := provider.Client().ContainerUpdate(h.ctx, h.controller.GetContainerID(), client.ContainerUpdateOptions{
+		Resources: &container.Resources{
+			NanoCPUs:   sweepControllerCPUs * 1e9,
+			Memory:     sweepControllerMemory,
+			MemorySwap: sweepControllerMemory,
+		},
+	}); err != nil {
+		t.Fatalf("cap the controller: %v", err)
+	}
 	return h
 }
 

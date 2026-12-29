@@ -394,9 +394,13 @@ go test -tags integration -run TestUOSAPUpgradeLive      -v -count=1 ./itest
 ```
 
 `UNIFI_EMU_ITEST_EMULATOR_IMAGE` tests a prebuilt emulator instead of building
-one. `UNIFI_EMU_ITEST_CLASSIC_IMAGE` and `UNIFI_EMU_ITEST_UOS_IMAGE` select the
-controller images.
+one. `UNIFI_EMU_ITEST_CLASSIC_IMAGE`, `UNIFI_EMU_ITEST_UOS_IMAGE` and
+`UNIFI_EMU_ITEST_NETWORK11_IMAGE` select the controller images; the defaults are
+pinned by digest. `UNIFI_TEST_REGISTRY_MIRROR` pulls them from another registry.
+
+[testkit](https://github.com/oddparts/unifi-containers/tree/main/testkit) boots
+the controllers from the images' own labels. Without a Docker daemon the tests
+skip, unless `UNIFI_TEST_REQUIRE` is set.
 
 The UniFi OS path boots a fresh seeded controller and proves the negotiated
-CBC-to-AES-GCM transition and the AP firmware upgrade. Before starting, the
-harness waits for that container's healthcheck, its seeded owner, and its API.
+CBC-to-AES-GCM transition and the AP firmware upgrade.

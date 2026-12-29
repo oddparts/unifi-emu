@@ -177,38 +177,6 @@ func TestContainerfileDeclaresBuildPlatformBeforeFirstFrom(t *testing.T) {
 	}
 }
 
-func TestClassicContainerRequest(t *testing.T) {
-	request := classicContainerRequest("itest-network", "example/classic:test")
-	if request.Image != "example/classic:test" {
-		t.Fatalf("image = %q", request.Image)
-	}
-	if !reflect.DeepEqual(request.Networks, []string{"itest-network"}) {
-		t.Fatalf("networks = %#v", request.Networks)
-	}
-	if !reflect.DeepEqual(request.ExposedPorts, []string{"8443/tcp"}) {
-		t.Fatalf("exposed ports = %#v", request.ExposedPorts)
-	}
-	if request.WaitingFor == nil {
-		t.Fatal("classic request has no health wait strategy")
-	}
-}
-
-func TestUOSContainerRequest(t *testing.T) {
-	request := uosContainerRequest("itest-network", "example/uos:test")
-	if request.Image != "example/uos:test" {
-		t.Fatalf("image = %q", request.Image)
-	}
-	if !reflect.DeepEqual(request.ExposedPorts, []string{"443/tcp"}) {
-		t.Fatalf("exposed ports = %#v", request.ExposedPorts)
-	}
-	if request.WaitingFor == nil {
-		t.Fatal("UOS request has no health wait strategy")
-	}
-	if request.HostConfigModifier == nil {
-		t.Fatal("UOS request has no host config modifier")
-	}
-}
-
 func TestEmulatorContainerRequestUsesImageOverride(t *testing.T) {
 	request := emulatorContainerRequest(
 		"itest-network",

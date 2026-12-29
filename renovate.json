@@ -2,5 +2,17 @@
   "$schema": "https://docs.renovatebot.com/renovate-schema.json",
   "extends": [
     "local>infra/renovate-config"
+  ],
+  "customManagers": [
+    {
+      "description": "Controller images pinned as Go string constants in the integration tests, opted in with a trailing `// renovate: datasource=...` marker.",
+      "customType": "regex",
+      "managerFilePatterns": [
+        "/^itest/[^/]+\\.go$/"
+      ],
+      "matchStrings": [
+        "\"(?<depName>[^\"@:]+):(?<currentValue>[^\"@:]+)@(?<currentDigest>sha256:[a-f0-9]{64})\"[ \\t]*// renovate: datasource=(?<datasource>[a-z-]+)"
+      ]
+    }
   ]
 }

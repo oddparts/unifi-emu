@@ -33,6 +33,7 @@ jobs:
           go-version-file: go.mod
       - name: Adopt this shard's models
         env:
+          UNIFI_TEST_REQUIRE: '1'
           UNIFI_EMU_ITEST_SWEEP: '1'
           UNIFI_EMU_ITEST_SWEEP_SHARD: ${{ matrix.shard }}/6
           UNIFI_EMU_ITEST_SWEEP_PARALLEL: '2'

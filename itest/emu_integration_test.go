@@ -142,7 +142,7 @@ func TestUOSAPUpgradeLive(t *testing.T) {
 // emulator's serial is the MAC in hex, which fits the 12-character serial
 // column there; a longer one fails the adopt with HTTP 500.
 func TestUOSNetwork11AdoptLive(t *testing.T) {
-	h := startUOSHarnessWith(t, loadITestImages().network11)
+	h := startHarness(t, loadITestImages().network11, 15*time.Minute)
 	specs := []emu.DeviceSpec{
 		{MAC: "00:27:22:e0:00:51", Model: "USM8P", IP: "192.168.1.248"},
 		{MAC: "00:27:22:e0:00:52", Model: "U7PRO", IP: "192.168.1.249"},
