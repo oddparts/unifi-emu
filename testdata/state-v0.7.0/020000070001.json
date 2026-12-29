@@ -1,0 +1,21 @@
+{
+  "authkey": "5f1c0a9e4b7d2c8a6e3f91d0b4a7c2e8",
+  "cfgversion": "1122334455667788",
+  "adopted": true,
+  "use_aes_gcm": true,
+  "inform_url": "http://127.0.0.1:38431/inform",
+  "provisioned": {
+    "port_overrides": [
+      {
+        "port_idx": 1,
+        "name": "uplink"
+      }
+    ]
+  },
+  "system_cfg": "radio.1.phyname=wifi0\nradio.1.channel=6\n",
+  "firmware": "9.9.9.10001",
+  "blocked_sta": [
+    "02:00:00:00:b1:01"
+  ],
+  "blocked_sta_known": true
+}

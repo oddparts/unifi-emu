@@ -1,0 +1,26 @@
+[
+  {
+    "cfgversion": "1122334455667788",
+    "default": false,
+    "hostname": "UBNT",
+    "mac": "02:00:00:07:00:01",
+    "model": "U7PRO",
+    "model_display": "U7-Pro",
+    "serial": "020000070001",
+    "state": 4,
+    "version": "9.9.9.10001",
+    "x_authkey": "5f1c0a9e4b7d2c8a6e3f91d0b4a7c2e8"
+  },
+  {
+    "cfgversion": "1122334455667788",
+    "default": false,
+    "hostname": "UBNT",
+    "mac": "02:00:00:07:00:02",
+    "model": "USPPDUP",
+    "model_display": "UniFi Smart Power Power Distribution Unit Pro",
+    "serial": "020000070002",
+    "state": 4,
+    "version": "9.9.9.10001",
+    "x_authkey": "5f1c0a9e4b7d2c8a6e3f91d0b4a7c2e8"
+  }
+]
