@@ -100,7 +100,7 @@ func BuildPlan(in PlanInput) (Plan, error) {
 	var synthetic []Identity
 	syntheticFirst := -1
 	for _, d := range in.Devices {
-		rt, mapped := in.Runtime.Mapping(d.Model)
+		rt, mapped := in.Runtime.Models[d.Model]
 		if !mapped {
 			if syntheticFirst < 0 {
 				syntheticFirst = len(plan.Units)

@@ -6,12 +6,9 @@ import (
 	"io"
 	"io/fs"
 	"os"
-	"strings"
-)
 
-// runtimeConfigVersion is the only runner-local configuration version this
-// herder accepts.
-const runtimeConfigVersion = 1
+	wire "oddparts.dev/unifi-emu/herder"
+)
 
 // runtimeConfigEnv names the environment variable that selects the file when
 // no --runtime-config flag is given.
@@ -29,39 +26,12 @@ func swapDefaultRuntimeConfigPath(path string) func() {
 	return func() { defaultRuntimeConfigPath = previous }
 }
 
-// capabilityAllowlist is the compiled capability vocabulary. Adding an entry
-// is a public code review, which is the point: the runner-local file decides
-// which models get an opaque runtime, but never what those runtimes may do.
-var capabilityAllowlist = map[string]bool{
-	"CHOWN": true, "DAC_OVERRIDE": true, "DAC_READ_SEARCH": true, "FOWNER": true,
-	"KILL": true, "MKNOD": true, "NET_ADMIN": true, "NET_BIND_SERVICE": true,
-	"NET_RAW": true, "SETGID": true, "SETUID": true, "SYS_ADMIN": true,
-	"SYS_CHROOT": true, "SYS_PTRACE": true, "SYS_RESOURCE": true,
-}
-
-// RuntimeConfig is the runner-local opaque-runtime mapping. It has no
-// defaults beyond an empty model map, and cannot express commands, mounts,
-// environment, namespaces or privilege: an image must carry its complete root
-// filesystem and ENTRYPOINT.
-type RuntimeConfig struct {
-	Version int                     `json:"version"`
-	Models  map[string]ModelRuntime `json:"models"`
-}
-
-// ModelRuntime routes one model to a digest-pinned image and the smallest
-// capability set Docker must add on top of a full drop.
-type ModelRuntime struct {
-	Image  string   `json:"image"`
-	CapAdd []string `json:"cap_add"`
-}
-
-// Mapping returns the runtime mapped to model, if any. Model keys are matched
-// verbatim: no normalization or case folding is applied, because the
-// controller and the public registry both use case-sensitive model codes.
-func (c RuntimeConfig) Mapping(model string) (ModelRuntime, bool) {
-	rt, ok := c.Models[model]
-	return rt, ok
-}
+// RuntimeConfig and ModelRuntime are shared with the programs that write the
+// file.
+type (
+	RuntimeConfig = wire.RuntimeConfig
+	ModelRuntime  = wire.ModelRuntime
+)
 
 // ResolveRuntimeConfig loads the runner-local mapping using the documented
 // precedence: the flag, then the environment, then the system file when it
@@ -131,10 +101,10 @@ func decodeRuntimeConfig(r io.Reader) (RuntimeConfig, error) {
 		return RuntimeConfig{}, wrapf(err, CodeInvalidRuntimeConfig, PhaseValidate,
 			"trailing input after the runtime configuration: %v", err)
 	}
-	if cfg.Version != runtimeConfigVersion {
+	if cfg.Version != wire.RuntimeConfigVersion {
 		return RuntimeConfig{}, failf(CodeInvalidRuntimeConfig, PhaseValidate,
 			"runtime configuration version %d is not supported (want %d)",
-			cfg.Version, runtimeConfigVersion)
+			cfg.Version, wire.RuntimeConfigVersion)
 	}
 	if cfg.Models == nil {
 		cfg.Models = map[string]ModelRuntime{}
@@ -150,27 +120,9 @@ func decodeRuntimeConfig(r io.Reader) (RuntimeConfig, error) {
 	return cfg, nil
 }
 
-// checkImageDigest requires a repository@sha256:<64 lowercase hex> reference.
-// A tag can move under the runner; a digest cannot, so only a digest makes
-// "the same request ran the same runtime" a statement about the image rather
-// than about when it was pulled.
 func checkImageDigest(model, image string) error {
-	repo, digest, ok := strings.Cut(image, "@")
-	if !ok || repo == "" {
-		return failf(CodeInvalidRuntimeConfig, PhaseValidate,
-			"model %s has no digest-pinned image", model)
-	}
-	hex, ok := strings.CutPrefix(digest, "sha256:")
-	if !ok || len(hex) != 64 {
-		return failf(CodeInvalidRuntimeConfig, PhaseValidate,
-			"model %s needs a sha256 digest of 64 lowercase hexadecimal characters", model)
-	}
-	for i := 0; i < len(hex); i++ {
-		c := hex[i]
-		if (c < '0' || c > '9') && (c < 'a' || c > 'f') {
-			return failf(CodeInvalidRuntimeConfig, PhaseValidate,
-				"model %s image digest is not lowercase hexadecimal", model)
-		}
+	if err := wire.CheckImage(image); err != nil {
+		return failf(CodeInvalidRuntimeConfig, PhaseValidate, "model %s %v", model, err)
 	}
 	return nil
 }
@@ -182,7 +134,7 @@ func checkCapabilities(model string, caps []string) error {
 			return failf(CodeInvalidRuntimeConfig, PhaseValidate,
 				"model %s requests ALL capabilities", model)
 		}
-		if !capabilityAllowlist[c] {
+		if !wire.CapabilityAllowed(c) {
 			return failf(CodeInvalidRuntimeConfig, PhaseValidate,
 				"model %s requests capability %q, which is not in the compiled allowlist", model, c)
 		}

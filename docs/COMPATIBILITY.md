@@ -173,13 +173,15 @@ whatever `inform.Decode` accepts, and it encrypts replies with
 
 `oddparts.dev/unifi-emu/herder` holds the protocol's wire types and a
 client that runs the herder process. The herder itself encodes its events with
-these types, so the package and the process cannot drift apart. It imports only
-the standard library.
+these types, so the package and the process cannot drift apart. It also holds
+the `--runtime-config` file's types and rules, for programs that write that
+file. It imports only the standard library.
 
 Stable: every exported identifier, with its signature, under the same rules as
 `inform` above. That covers `ProtocolVersion`, `RequestVersion`, `Phase`,
 `Code` and their constants, `Codes`, the `Code` methods, the event, device and
-request structs, `FailedError`, the `Err*` sentinels, `Options`, `Start`, `Run`
+request structs, `RuntimeConfig`, `ModelRuntime`, `CheckImage`,
+`CapabilityAllowed`, `FailedError`, the `Err*` sentinels, `Options`, `Start`, `Run`
 and its methods, and the timeout constants.
 
 The client's behaviour is stable too:
