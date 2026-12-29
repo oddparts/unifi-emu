@@ -107,6 +107,14 @@ permanently disconnected. The whole point is real, connected, adoptable devices.
 - [Releasing](docs/RELEASING.md) — cutting a release of the library, the
   herder and the image.
 
+## Projects using this
+
+- [go-unifi][go-unifi] captures controller schemas and runs its integration
+  tests with emulated devices adopted.
+- [The Terraform provider][tf] runs its device acceptance tests against them.
+- [ubitofu](https://github.com/oddparts/ubitofu) tests importing and applying
+  device settings with them.
+
 ## License
 
 MIT — see [LICENSE](LICENSE).
