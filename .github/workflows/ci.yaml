@@ -120,11 +120,28 @@ jobs:
         run: |
           docker build -f cmd/unifi-emu-herder/internal/herder/testdata/runtime-fixture/Containerfile \
             -t unifi-emu-herder-itest/fixture:ci .
+      # A runtime file names images by digest, which only a registry gives.
+      - name: Push the fixture to a throwaway registry
+        run: |
+          id=$(docker run -d -p 127.0.0.1::5000 docker.io/library/registry:3.0.0)
+          echo "REGISTRY_ID=${id}" >> "$GITHUB_ENV"
+          image="$(docker port "${id}" 5000/tcp)/fixture:ci"
+          docker tag unifi-emu-herder-itest/fixture:ci "${image}"
+          for _ in $(seq 10); do
+            docker push "${image}" && break
+            sleep 1
+          done
+          docker image inspect --format '{{index .RepoDigests 0}}' "${image}"
+          echo "FIXTURE_IMAGE=${image}" >> "$GITHUB_ENV"
       - name: Run the herder Docker acceptance suite
         env:
           UNIFI_EMU_HERDER_ITEST_SYNTHETIC_IMAGE: unifi-emu-herder-itest/synthetic:ci
-          UNIFI_EMU_HERDER_ITEST_FIXTURE_IMAGE: unifi-emu-herder-itest/fixture:ci
+          UNIFI_EMU_HERDER_ITEST_FIXTURE_IMAGE: ${{ env.FIXTURE_IMAGE }}
+          UNIFI_TEST_REQUIRE: '1' # fail, not skip, without a fixture digest
         run: go test -tags integration -count=1 -timeout 25m -v ./cmd/unifi-emu-herder/internal/herder/
+      - name: Remove the throwaway registry
+        if: always()
+        run: test -z "${REGISTRY_ID}" || docker rm -f -v "${REGISTRY_ID}"
       - name: Confirm no herder container survived
         if: always()
         run: |

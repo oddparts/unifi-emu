@@ -265,6 +265,9 @@ func (it *dockerITest) imageDigest(ref string) string {
 			return repoDigest
 		}
 	}
+	if os.Getenv("UNIFI_TEST_REQUIRE") == "1" {
+		it.t.Fatalf("image %s has no digest reference", ref)
+	}
 	it.t.Skipf("image %s has no digest reference; push it or run on a runner that pulls by digest", ref)
 	return ""
 }
