@@ -14,6 +14,10 @@ concurrency:
   group: model-sweep
   cancel-in-progress: false
 
+env:
+  # Set to pull the controller images from a private mirror.
+  UNIFI_TEST_REGISTRY_MIRROR: ${{ vars.UNIFI_TEST_REGISTRY_MIRROR }}
+
 jobs:
   sweep:
     # Hosted runners only: it takes hours of controller time, and
