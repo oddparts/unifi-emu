@@ -6,6 +6,7 @@ import (
 	"os"
 	"reflect"
 	"slices"
+	"strings"
 	"testing"
 )
 
@@ -64,15 +65,34 @@ func TestPortTableReportsPushedSettings(t *testing.T) {
 
 	ports := rows(t, s, "port_table", "port_idx")
 	for idx, want := range map[string]map[string]any{
-		"1": {"name": "Port 1", "op_mode": "switch", "pvid": 1, "tagged_vlans": []int{20, 30}, "enable": true},
-		"2": {"name": "emu-renamed-2", "pvid": 20, "tagged_vlans": []int{}},
-		"3": {"name": "emu-trunk-3", "pvid": 1, "tagged_vlans": []int{20}},
+		"1": {"name": "Port 1", "op_mode": "switch", "enable": true},
+		"2": {"name": "emu-renamed-2"},
+		"3": {"name": "emu-trunk-3"},
 		"4": {"name": "emu-off-4", "enable": false, "up": false, "speed": 0},
 		"5": {"name": "emu-fixed-5", "autoneg": false, "speed": 100, "full_duplex": true},
 		"7": {"op_mode": "mirror", "mirror_port_idx": 2},
 		"9": {"name": "SFP 1", "speed": 1000},
 	} {
 		wantFields(t, "port "+idx, ports[idx], want)
+	}
+}
+
+// No key a switch informs a port's VLANs under is known, so none is reported;
+// the pushed lines stay readable in the session state.
+func TestPortVLANsAreKeptNotReported(t *testing.T) {
+	s := NewSession(switchDesc(10), testInformURL, testClock)
+	adopt(s)
+	push(t, s, "usw-ports.json")
+
+	for idx, row := range rows(t, s, "port_table", "port_idx") {
+		for _, k := range []string{"pvid", "tagged_vlans"} {
+			if v, ok := row[k]; ok {
+				t.Errorf("port %s: %s = %v, want no such key", idx, k, v)
+			}
+		}
+	}
+	if want := "switch.port.2.pvid=20\n"; !strings.Contains(s.State().SystemCfg, want) {
+		t.Errorf("state lost %q", want)
 	}
 }
 
@@ -91,15 +111,12 @@ func TestPortSettingsSurviveRestartAndFactoryReset(t *testing.T) {
 	}
 	r := NewSessionWith(switchDesc(10), testInformURL, testClock, SessionOptions{Resume: &st})
 	wantFields(t, "resumed port 2", rows(t, r, "port_table", "port_idx")["2"],
-		map[string]any{"name": "emu-renamed-2", "pvid": 20})
+		map[string]any{"name": "emu-renamed-2"})
 
 	r.Apply(testClock, []byte(`{"_type":"cmd","cmd":"setdefault"}`))
 	adopt(r)
-	row := rows(t, r, "port_table", "port_idx")["2"]
-	wantFields(t, "reset port 2", row, map[string]any{"name": "Port 2"})
-	if _, ok := row["pvid"]; ok {
-		t.Errorf("pvid = %v after factory reset, want none", row["pvid"])
-	}
+	wantFields(t, "reset port 2", rows(t, r, "port_table", "port_idx")["2"],
+		map[string]any{"name": "Port 2"})
 }
 
 func TestPortTableReportsPushedPoEMode(t *testing.T) {

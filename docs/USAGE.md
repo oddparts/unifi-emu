@@ -269,6 +269,10 @@ The state is `inform.SessionState` as JSON: the inform key, cfgversion,
 whether the device is adopted, whether AES-GCM is on, and what the controller
 has provisioned. It holds the key, so treat it like a credential.
 
+`system_cfg` is the config the device runs, as pushed. To check a switch port's
+VLANs, read its `switch.vlan.*` and `switch.port.N.pvid` lines: `port_table`
+does not report them.
+
 ### From the CLI or the image
 
 Give the emulator a state directory with `-state-dir`, or `SIM_STATE_DIR` in

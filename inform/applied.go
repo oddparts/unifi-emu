@@ -43,10 +43,9 @@ var poeModes = map[string]string{
 	"auto": "auto", "shutdown": "off", "passive24v": "pasv24", "passthrough": "passthrough",
 }
 
-// applyPortSettings overlays each switch.port.<n> and switch.vlan.<v> line of
-// the running config onto the port_table rows.
+// applyPortSettings overlays each switch.port.<n> line of the running config
+// onto the port_table rows. VLANs are left out: no inform key for them is known.
 func applyPortSettings(table []map[string]any, cfg map[string]string) {
-	vlans := indexes(cfg, "switch.vlan.")
 	for _, row := range table {
 		idx, _ := row["port_idx"].(int)
 		p := "switch.port." + strconv.Itoa(idx) + "."
@@ -75,36 +74,6 @@ func applyPortSettings(table []map[string]any, cfg map[string]string) {
 		row["enable"] = enabled
 		if !enabled {
 			row["up"], row["speed"] = false, 0
-		}
-
-		// A VLAN's mode applies to every port that has no line of its own.
-		native, tagged := 0, []int{}
-		for _, v := range vlans {
-			prefix := "switch.vlan." + strconv.Itoa(v) + "."
-			id, err := strconv.Atoi(cfg[prefix+"id"])
-			if err != nil {
-				continue
-			}
-			mode, ok := cfg[prefix+"port."+strconv.Itoa(idx)+".mode"]
-			if !ok {
-				mode = cfg[prefix+"mode"]
-			}
-			switch mode {
-			case "untagged":
-				native = id
-			case "tagged":
-				tagged = append(tagged, id)
-			}
-		}
-		if n, err := strconv.Atoi(cfg[p+"pvid"]); err == nil {
-			native = n
-		}
-		if native != 0 {
-			row["pvid"] = native
-		}
-		if len(vlans) > 0 {
-			slices.Sort(tagged)
-			row["tagged_vlans"] = tagged
 		}
 	}
 }
