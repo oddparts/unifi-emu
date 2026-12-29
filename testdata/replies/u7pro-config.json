@@ -1,0 +1,8 @@
+{
+  "_type": "setparam",
+  "cfgversion": "3333333333333333",
+  "system_cfg": "# wlans (radio)\nradio.status=enabled\nradio.countrycode=840\nwireless.status=enabled\nradio.1.phyname=wifi-6e\nradio.1.mode=master\nradio.1.txpower_mode=auto\nradio.1.txpower=auto\nradio.1.freq=6295\nradio.1.ieee_mode=11naht160\nradio.1.status=enabled\nradio.2.phyname=wifi-na\nradio.2.mode=master\nradio.2.txpower_mode=custom\nradio.2.txpower=17\nradio.2.channel=44\nradio.2.ieee_mode=11naht80\nradio.2.status=enabled\nradio.3.phyname=wifi-ng\nradio.3.mode=master\nradio.3.txpower_mode=auto\nradio.3.txpower=auto\nradio.3.channel=auto\nradio.3.ieee_mode=11nght20\nradio.3.status=enabled\nwireless.1.mode=master\nwireless.1.devname=ath0\nwireless.1.status=enabled\nwireless.1.security=none\nwireless.1.ssid=fixture-wlan\nwireless.1.parent=wifi-na\nwireless.1.usage=user\nwireless.2.mode=master\nwireless.2.devname=ath1\nwireless.2.status=enabled\nwireless.2.security=none\nwireless.2.ssid=fixture-wlan\nwireless.2.parent=wifi-ng\nwireless.2.usage=user\nwireless.3.mode=master\nwireless.3.devname=ath2\nwireless.3.status=disabled\nwireless.3.security=none\nwireless.3.ssid=fixture-off\nwireless.3.parent=wifi-6e\nwireless.3.usage=user\n",
+  "blocked_sta": "02:00:00:00:b1:01\n",
+  "mgmt_cfg": "capability=notif,notif-assoc-stat\nselfrun_guest_mode=pass\ncfgversion=3333333333333333\nled_enabled=true\nstun_url=stun://10.0.0.2:3478/\nmgmt_url=https://10.0.0.2:8443/manage/site/default\nuse_aes_gcm=true\nreport_crash=true\n",
+  "server_time_in_utc": "1800000000000"
+}

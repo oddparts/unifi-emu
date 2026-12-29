@@ -1,0 +1,8 @@
+{
+  "_type": "setparam",
+  "cfgversion": "4444444444444444",
+  "system_cfg": "# switch\nswitch.port.1.name=Port 1\nswitch.port.1.opmode=switch\nswitch.port.1.poe=auto\nswitch.port.2.name=fixture-off\nswitch.port.2.opmode=switch\nswitch.port.2.poe=shutdown\nswitch.port.3.name=fixture-slow\nswitch.port.3.autoneg=disabled\nswitch.port.3.duplex=enabled\nswitch.port.3.speed=100\nswitch.port.3.ld_mode=disabled\nswitch.port.3.opmode=switch\nswitch.port.3.poe=auto\nswitch.port.9.name=SFP 1\nswitch.port.9.opmode=switch\n",
+  "blocked_sta": "02:00:00:00:b1:01\n",
+  "mgmt_cfg": "capability=notif,fastapply-bg,notif-assoc-stat\nselfrun_guest_mode=pass\ncfgversion=4444444444444444\nled_enabled=true\nstun_url=stun://10.0.0.2:3478/\nmgmt_url=https://10.0.0.2:8443/manage/site/default\nuse_aes_gcm=true\nreport_crash=true\n",
+  "server_time_in_utc": "1800000000000"
+}

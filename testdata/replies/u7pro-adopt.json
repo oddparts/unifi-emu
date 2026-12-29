@@ -1,0 +1,5 @@
+{
+  "_type": "setparam",
+  "mgmt_cfg": "capability=notif,notif-assoc-stat\nselfrun_guest_mode=pass\ncfgversion=1111111111111111\nled_enabled=true\nstun_url=stun://10.0.0.2:3478/\nmgmt_url=https://10.0.0.2:8443/manage/site/default\nauthkey=7a3e91c05d2b4f68a1c4e7093bd5f216\nuse_aes_gcm=true\nreport_crash=true\n",
+  "server_time_in_utc": "1800000000000"
+}
