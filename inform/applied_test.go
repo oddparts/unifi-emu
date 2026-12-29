@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"os"
 	"reflect"
+	"slices"
 	"testing"
 )
 
@@ -130,4 +131,69 @@ func TestPortTableReportsPushedPoEMode(t *testing.T) {
 	push(t, s, "usw-default.json")
 	wantFields(t, "port 6 after reset", rows(t, s, "port_table", "port_idx")["6"],
 		map[string]any{"name": "Port 6", "poe_mode": "auto", "poe_enable": true})
+}
+
+func apDesc() Descriptor {
+	d := uapDesc()
+	d.Model = "U7PRO"
+	d.Radios = []Radio{
+		{Name: "wifi-ng", Radio: "ng", HT: "20", MaxTxPower: 22},
+		{Name: "wifi-na", Radio: "na", HT: "40", MaxTxPower: 26},
+		{Name: "wifi-6e", Radio: "6e", HT: "160", MaxTxPower: 26},
+	}
+	return d
+}
+
+func vaps(t *testing.T, s *Session) []string {
+	t.Helper()
+	var out []string
+	for _, v := range decode(t, s)["vap_table"].([]any) {
+		row := v.(map[string]any)
+		out = append(out, fmt.Sprintf("%v/%v ch%v %vdBm", row["essid"], row["radio"], row["channel"], row["tx_power"]))
+	}
+	slices.Sort(out)
+	return out
+}
+
+func TestAPReportsPushedRadiosAndWLANs(t *testing.T) {
+	s := NewSession(apDesc(), testInformURL, testClock)
+	adopt(s)
+	push(t, s, "uap-wlans.json")
+
+	radios := rows(t, s, "radio_table", "name")
+	stats := rows(t, s, "radio_table_stats", "name")
+	for name, want := range map[string]map[string]any{
+		"wifi-ng": {"channel": 6, "tx_power": 10, "ht": "20"},
+		"wifi-na": {"channel": 44, "tx_power": 17, "ht": "40"},
+		// 6 GHz is pushed as a frequency, and "high" power as "auto".
+		"wifi-6e": {"channel": 37, "tx_power": 26, "ht": "40"},
+	} {
+		wantFields(t, name, radios[name], want)
+		delete(want, "ht")
+		wantFields(t, name+" stats", stats[name], want)
+	}
+
+	want := []string{
+		"emu-wlan-vlan20/na ch44 17dBm", "emu-wlan-vlan20/ng ch6 10dBm",
+		"emu-wlan/na ch44 17dBm", "emu-wlan/ng ch6 10dBm",
+		"wlan1/na ch44 17dBm", "wlan1/ng ch6 10dBm",
+	}
+	if got := vaps(t, s); !slices.Equal(got, want) {
+		t.Errorf("vaps = %q\nwant %q", got, want)
+	}
+}
+
+func TestAPAutoRadioKeepsDefaultsAndDropsRemovedWLANs(t *testing.T) {
+	s := NewSession(apDesc(), testInformURL, testClock)
+	adopt(s)
+	push(t, s, "uap-wlans.json")
+	// Recorded before any radio setting or extra WLAN.
+	push(t, s, "uap-auto.json")
+
+	wantFields(t, "wifi-na", rows(t, s, "radio_table", "name")["wifi-na"],
+		map[string]any{"channel": 0, "tx_power": 26})
+	want := []string{"wlan1/na ch0 26dBm", "wlan1/ng ch0 22dBm"}
+	if got := vaps(t, s); !slices.Equal(got, want) {
+		t.Errorf("vaps = %q, want %q", got, want)
+	}
 }

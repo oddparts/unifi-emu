@@ -1,6 +1,7 @@
 package inform
 
 import (
+	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -106,4 +107,62 @@ func applyPortSettings(table []map[string]any, cfg map[string]string) {
 			row["tagged_vlans"] = tagged
 		}
 	}
+}
+
+// htWidth is the channel width at the end of an ieee_mode such as
+// "11nght20" or "11naht40plus".
+var htWidth = regexp.MustCompile(`(\d+)(plus|minus)?$`)
+
+// applyAPSettings reports a pushed config's radios and WLANs; one with no
+// radio.<n>.phyname changes nothing. "auto" values keep the descriptor's.
+func applyAPSettings(m map[string]any, desc Descriptor, cfg map[string]string) {
+	radios, _ := m["radio_table"].([]map[string]any)
+	stats, _ := m["radio_table_stats"].([]map[string]any)
+	byPhy := map[string]map[string]any{} // phyname -> radio_table row
+	for _, n := range indexes(cfg, "radio.") {
+		p := "radio." + strconv.Itoa(n) + "."
+		for i, row := range radios {
+			if row["name"] != cfg[p+"phyname"] {
+				continue
+			}
+			byPhy[cfg[p+"phyname"]] = row
+			if ch, ok := pushedChannel(cfg[p+"channel"], cfg[p+"freq"]); ok {
+				row["channel"], stats[i]["channel"] = ch, ch
+			}
+			if dbm, err := strconv.Atoi(cfg[p+"txpower"]); err == nil {
+				row["tx_power"], stats[i]["tx_power"] = dbm, dbm
+			}
+			if w := htWidth.FindStringSubmatch(cfg[p+"ieee_mode"]); w != nil {
+				row["ht"] = w[1]
+			}
+		}
+	}
+	if len(byPhy) == 0 {
+		return
+	}
+	vaps := []map[string]any{}
+	for _, n := range indexes(cfg, "wireless.") {
+		p := "wireless." + strconv.Itoa(n) + "."
+		radio, ok := byPhy[cfg[p+"parent"]]
+		if !ok || cfg[p+"ssid"] == "" || cfg[p+"status"] == "disabled" {
+			continue
+		}
+		vap := vapRow(macHeader(desc.MAC), len(vaps))
+		vap["essid"], vap["name"] = cfg[p+"ssid"], cfg[p+"devname"]
+		vap["radio"], vap["channel"], vap["tx_power"] = radio["radio"], radio["channel"], radio["tx_power"]
+		vaps = append(vaps, vap)
+	}
+	m["vap_table"] = vaps
+}
+
+// pushedChannel reads a radio's channel. 6 GHz radios get a centre frequency
+// in MHz instead of a channel number.
+func pushedChannel(channel, freq string) (int, bool) {
+	if n, err := strconv.Atoi(channel); err == nil {
+		return n, true
+	}
+	if mhz, err := strconv.Atoi(freq); err == nil && mhz > 5950 {
+		return (mhz - 5950) / 5, true
+	}
+	return 0, false
 }

@@ -263,8 +263,12 @@ func (s *Session) buildPayload(now time.Time) []byte {
 			m["vbms_table"] = vbmsTable(s.desc)
 		}
 	}
+	cfg := configValues(s.st.SystemCfg)
 	if ports, ok := m["port_table"].([]map[string]any); ok {
-		applyPortSettings(ports, configValues(s.st.SystemCfg))
+		applyPortSettings(ports, cfg)
+	}
+	if s.st.Adopted && s.desc.Type == "uap" {
+		applyAPSettings(m, s.desc, cfg)
 	}
 	// Echo back provisioned config the controller pushed via setstate.
 	for k, v := range s.st.Provisioned {

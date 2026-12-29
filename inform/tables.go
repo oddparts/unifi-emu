@@ -108,35 +108,38 @@ func vapTable(desc Descriptor) []map[string]any {
 	idx := 0
 	for _, r := range desc.Radios {
 		for _, ssid := range ssids {
-			bssid := mac
-			// Locally administered, so BSSIDs never collide with any
-			// device's base MAC. Offset the second-to-last octet: adjacent
-			// fleet MACs differ in the last octet, so offsetting there
-			// collided vap N of one AP with vap 0 of the next.
-			bssid[0] |= 0x02
-			bssid[4] += byte(idx)
-			table = append(table, map[string]any{
-				"essid":      ssid,
-				"bssid":      net.HardwareAddr(bssid[:]).String(),
-				"name":       fmt.Sprintf("wlan%d", idx),
-				"radio":      r.Radio,
-				"up":         true,
-				"channel":    r.Channel,
-				"tx_power":   r.MaxTxPower,
-				"num_sta":    0,
-				"usage":      "user",
-				"id":         "user",
-				"ccq":        0,
-				"rx_bytes":   0,
-				"tx_bytes":   0,
-				"rx_packets": 0,
-				"tx_packets": 0,
-				"sta_table":  []any{},
-			})
+			vap := vapRow(mac, idx)
+			vap["essid"], vap["name"] = ssid, fmt.Sprintf("wlan%d", idx)
+			vap["radio"], vap["channel"], vap["tx_power"] = r.Radio, r.Channel, r.MaxTxPower
+			table = append(table, vap)
 			idx++
 		}
 	}
 	return table
+}
+
+// vapRow is the part of a vap_table row every virtual access point shares.
+func vapRow(mac [6]byte, idx int) map[string]any {
+	bssid := mac
+	// Locally administered, so BSSIDs never collide with any device's base
+	// MAC. Offset the second-to-last octet: adjacent fleet MACs differ in
+	// the last octet, so offsetting there collided vap N of one AP with
+	// vap 0 of the next.
+	bssid[0] |= 0x02
+	bssid[4] += byte(idx)
+	return map[string]any{
+		"bssid":      net.HardwareAddr(bssid[:]).String(),
+		"up":         true,
+		"num_sta":    0,
+		"usage":      "user",
+		"id":         "user",
+		"ccq":        0,
+		"rx_bytes":   0,
+		"tx_bytes":   0,
+		"rx_packets": 0,
+		"tx_packets": 0,
+		"sta_table":  []any{},
+	}
 }
 
 // outletTable renders a power device's outlets.
