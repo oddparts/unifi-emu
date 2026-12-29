@@ -263,6 +263,9 @@ func (s *Session) buildPayload(now time.Time) []byte {
 			m["vbms_table"] = vbmsTable(s.desc)
 		}
 	}
+	if ports, ok := m["port_table"].([]map[string]any); ok {
+		applyPortSettings(ports, configValues(s.st.SystemCfg))
+	}
 	// Echo back provisioned config the controller pushed via setstate.
 	for k, v := range s.st.Provisioned {
 		m[k] = v
@@ -641,10 +644,8 @@ func (s *Session) applyBlockCmd(r informResponse) []Effect {
 	return []Effect{{Kind: EffectBlockedSTA, Text: strings.Join(macs, ",")}}
 }
 
-// applySystemCfg reads the device configuration file the controller pushes
-// alongside mgmt_cfg. Only the outlet relay lines are interpreted: they are how
-// outlet switching reaches the device, and the controller re-sends the whole
-// file on every inform until the device reports the new state back.
+// applySystemCfg acts on the pushed config's outlet relay lines, which the
+// controller re-sends until the device reports the new state.
 func (s *Session) applySystemCfg(cfg string) []Effect {
 	if cfg == "" {
 		return nil
