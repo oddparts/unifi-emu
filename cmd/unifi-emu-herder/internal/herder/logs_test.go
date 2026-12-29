@@ -71,10 +71,11 @@ func TestDeviceLogsScrubAuthkeyAndSecrets(t *testing.T) {
 		"mgmt_cfg: \"cfgversion=abc123\\nauthkey=4c36cd132e0a811601a3e0ca5793b677\\n\"\n"+
 			"state={\"authkey\":\"aa03d5cfcc0d08eaf66e1cb798b07522\",\"adopted\":true}\n"+
 			"escaped=\"{\\\"authkey\\\":\\\"esc12345secret\\\"}\"\n"+
-			"wireless.1.passphrase='my single secret' psk=\"a\\\"bsecret\" token=tok999 credential=cred888\n",
+			"wireless.1.passphrase='my single secret' psk=\"a\\\"bsecret\" token=tok999 credential=cred888\n"+
+			"[info ] authkey: d00dfeed0c77c57eb5f2690775c712aa\n",
 	))
 	got := out.String()
-	for _, secret := range []string{"4c36cd132e0a811601a3e0ca5793b677", "aa03d5cfcc0d08eaf66e1cb798b07522", "esc12345secret", "my single secret", "bsecret", "tok999", "cred888"} {
+	for _, secret := range []string{"4c36cd132e0a811601a3e0ca5793b677", "aa03d5cfcc0d08eaf66e1cb798b07522", "esc12345secret", "my single secret", "bsecret", "tok999", "cred888", "d00dfeed"} {
 		if strings.Contains(got, secret) {
 			t.Fatalf("stderr leaked secret %q: %s", secret, got)
 		}

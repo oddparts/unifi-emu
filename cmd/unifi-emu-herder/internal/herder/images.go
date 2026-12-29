@@ -203,7 +203,7 @@ const redactedSecret = "[REDACTED]"
 
 var (
 	secretKVRe = regexp.MustCompile(
-		`(?i)\b([A-Za-z0-9_.-]*(?:authkey|passphrase|pre_shared|password|passwd|private_key|ssh_key|psk|secret|token|credential)[A-Za-z0-9_.-]*)=("(?:[^"\\]|\\.)*"|'(?:[^'\\]|\\.)*'|[^\s"'\\,;}\]]*)`,
+		`(?i)\b([A-Za-z0-9_.-]*(?:authkey|passphrase|pre_shared|password|passwd|private_key|ssh_key|psk|secret|token|credential)[A-Za-z0-9_.-]*)(=|: )("(?:[^"\\]|\\.)*"|'(?:[^'\\]|\\.)*'|[^\s"'\\,;}\]]*)`,
 	)
 	secretJSONRe = regexp.MustCompile(
 		`(?i)("[A-Za-z0-9_.-]*(?:authkey|passphrase|pre_shared|password|passwd|private_key|ssh_key|psk|secret|token|credential)[A-Za-z0-9_.-]*"\s*:\s*")([^"\\]*(?:\\.[^"\\]*)*)"`,
@@ -242,7 +242,7 @@ func (r *redactor) redact(s string) string {
 	// Scrub device secrets alongside runtime names so container logs cannot leak authkeys to CI stderr.
 	s = secretEscapedJSONRe.ReplaceAllString(s, `${1}`+redactedSecret+`\"`)
 	s = secretJSONRe.ReplaceAllString(s, `${1}`+redactedSecret+`"`)
-	s = secretKVRe.ReplaceAllString(s, `$1=`+redactedSecret)
+	s = secretKVRe.ReplaceAllString(s, `$1$2`+redactedSecret)
 	return s
 }
 
