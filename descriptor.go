@@ -5,6 +5,7 @@ import (
 	"strings"
 
 	"oddparts.dev/unifi-emu/catalog"
+	"oddparts.dev/unifi-emu/catalog/capbits"
 	"oddparts.dev/unifi-emu/inform"
 )
 
@@ -12,6 +13,12 @@ import (
 // and shape the inform payload reports. All defaulting and overrides happen
 // here so the inform package stays a pure reporter.
 func buildDescriptor(spec DeviceSpec, profile catalog.ModelProfile) inform.Descriptor {
+	// Every UXG has encrypted DNS, which the controller knows only from the
+	// device; a USG has no udapi_version to declare its schema in.
+	usg2Caps := 0
+	if profile.Type == "uxg" {
+		usg2Caps = capbits.USG2CapDNSShieldSdns
+	}
 	return inform.Descriptor{
 		MAC:            spec.MAC,
 		Serial:         resolveSerial(spec),
@@ -24,6 +31,7 @@ func buildDescriptor(spec DeviceSpec, profile catalog.ModelProfile) inform.Descr
 		FWCaps:         resolveFWCaps(spec, profile),
 		UDAPIVersion:   profile.UDAPIVersion,
 		UDAPICaps:      profile.UDAPICaps,
+		USG2Caps:       usg2Caps,
 		Ports:          resolvePorts(spec, profile),
 		Radios:         profile.Radios,
 		SSIDs:          spec.SSIDs,

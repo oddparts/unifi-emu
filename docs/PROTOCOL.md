@@ -1396,6 +1396,10 @@ config against a gateway that never reported the routing bit answers
   the traffic rules, jumbo frames, …). An emulated gateway claims bits 4 and 8
   and the two booleans, and nothing the controller would offer against a
   device that cannot serve it.
+  The controller accepts custom DNS-over-HTTPS servers only from a gateway
+  that sets `usg2_caps` bit `0x100000` (`DNS_SHIELD_SDNS`, not the `DOH_PROXY`
+  bit `8`) and reports `udapi_version.versionDetail["services/dohProxy"]` of at
+  least 3. Emulated UXG gateways report both.
 - **`radius_caps`** — a top-level int that is never masked, only tested for
   non-zero. Any non-zero value behaves identically.
 

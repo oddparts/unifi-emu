@@ -173,6 +173,26 @@ func TestGatewaysClaimOnlyTheFeaturesTheyHonour(t *testing.T) {
 	}
 }
 
+// The controller accepts custom DoH servers only from a gateway reporting both
+// of these; USGs have no udapi_version to carry the first.
+func TestOnlyUXGReportCustomDoH(t *testing.T) {
+	for _, model := range []string{"UXG", "UXGB", "UXGA6AA", "UXGPRO", "UXGENT", "UGW3"} {
+		d := mustDevice(t, DeviceSpec{MAC: "00:27:22:e0:00:06", Model: model, IP: "10.0.0.6"})
+		markAdopted(d)
+		m := decodePayload(t, d)
+		v, _ := m["udapi_version"].(map[string]any)
+		detail, _ := v["versionDetail"].(map[string]any)
+		var wantVersion, wantCaps any
+		if model != "UGW3" {
+			wantVersion, wantCaps = float64(3), float64(capbits.USG2CapDNSShieldSdns)
+		}
+		if detail["services/dohProxy"] != wantVersion || m["usg2_caps"] != wantCaps {
+			t.Errorf("%s: services/dohProxy = %v, usg2_caps = %v; want %v, %v",
+				model, detail["services/dohProxy"], m["usg2_caps"], wantVersion, wantCaps)
+		}
+	}
+}
+
 // usg_caps bits, from the vocabulary for the same reason udapiCapRoutesBGP
 // is.
 const (

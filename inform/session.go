@@ -11,6 +11,8 @@ import (
 	"sync"
 	"time"
 	"unicode"
+
+	"oddparts.dev/unifi-emu/catalog/capbits"
 )
 
 // Session is the device-side inform protocol state machine. It holds the
@@ -170,7 +172,12 @@ func (s *Session) buildPayload(now time.Time) []byte {
 	// all. The controller offers every claimed capability against the
 	// device, so claiming one it cannot service is the worse lie.
 	if s.desc.UDAPIVersion != "" {
-		m["udapi_version"] = map[string]any{"version": s.desc.UDAPIVersion}
+		version := map[string]any{"version": s.desc.UDAPIVersion}
+		// Custom DoH servers need this schema version as well as the usg2_caps bit.
+		if s.desc.USG2Caps&capbits.USG2CapDNSShieldSdns != 0 {
+			version["versionDetail"] = map[string]any{"services/dohProxy": 3}
+		}
+		m["udapi_version"] = version
 		m["udapi_caps"] = s.desc.UDAPICaps
 	}
 	// What the device physically has. It is read on every path, not
@@ -208,6 +215,9 @@ func (s *Session) buildPayload(now time.Time) []byte {
 				m["usg_caps"] = s.desc.USGCaps
 				m["has_default_route_distance"] = s.desc.USGCaps&USGCapDefaultRouteDistance != 0
 				m["has_ssh_disable"] = s.desc.USGCaps&USGCapSSHDisable != 0
+			}
+			if s.desc.USG2Caps != 0 {
+				m["usg2_caps"] = s.desc.USG2Caps
 			}
 			// uplink is the *name* of an interface in if_table, not
 			// an object: the controller looks the name up and builds

@@ -76,6 +76,7 @@ type Descriptor struct {
 	FWCaps       int    // firmware capability bitmap to report
 	UDAPIVersion string // "" = no UDAPI config plane
 	UDAPICaps    int
+	USG2Caps     int // gateways only
 	Ports        []Port
 	Radios       []Radio
 	SSIDs        []string // non-empty opts an AP into emitting vaps
