@@ -87,6 +87,26 @@ func TestDeviceLogsScrubAuthkeyAndSecrets(t *testing.T) {
 	}
 }
 
+// Spacing and unquoted values vary between runtimes; none may leave a part
+// of the secret behind.
+func TestDeviceLogsScrubSpacedAndUnquotedSecrets(t *testing.T) {
+	for _, line := range []string{
+		"authkey:  s3ntinel",
+		"authkey:\ts3ntinel",
+		"authkey:s3ntinel",
+		"psk= two s3ntinel",
+		"passphrase: two s3ntinel",
+		"wpa.psk=two s3ntinel",
+		"password: \"unterminated s3ntinel",
+	} {
+		var out strings.Builder
+		newLogSink(&out, newRedactor(RuntimeConfig{})).stream("0", strings.NewReader(line+"\n"))
+		if got := out.String(); strings.Contains(got, "s3ntinel") || !strings.Contains(got, redactedSecret) {
+			t.Errorf("%q came out as %q", line, got)
+		}
+	}
+}
+
 // Two containers writing at once must not tear each other's lines apart.
 func TestConcurrentDeviceOutputIsSerialized(t *testing.T) {
 	var out strings.Builder

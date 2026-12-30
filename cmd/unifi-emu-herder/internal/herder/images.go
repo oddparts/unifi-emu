@@ -201,9 +201,10 @@ type redactor struct{ terms []string }
 const redactedRuntime = "[opaque-runtime]"
 const redactedSecret = "[REDACTED]"
 
+// An unquoted value has no reliable end, so it takes the rest of the line.
 var (
 	secretKVRe = regexp.MustCompile(
-		`(?i)\b([A-Za-z0-9_.-]*(?:authkey|passphrase|pre_shared|password|passwd|private_key|ssh_key|psk|secret|token|credential)[A-Za-z0-9_.-]*)(=|: )("(?:[^"\\]|\\.)*"|'(?:[^'\\]|\\.)*'|[^\s"'\\,;}\]]*)`,
+		`(?i)\b([A-Za-z0-9_.-]*(?:authkey|passphrase|pre_shared|password|passwd|private_key|ssh_key|psk|secret|token|credential)[A-Za-z0-9_.-]*)(=[ \t]*|:[ \t]*)("(?:[^"\\]|\\.)*"|'(?:[^'\\]|\\.)*'|[^\r\n]*)`,
 	)
 	secretJSONRe = regexp.MustCompile(
 		`(?i)("[A-Za-z0-9_.-]*(?:authkey|passphrase|pre_shared|password|passwd|private_key|ssh_key|psk|secret|token|credential)[A-Za-z0-9_.-]*"\s*:\s*")([^"\\]*(?:\\.[^"\\]*)*)"`,
