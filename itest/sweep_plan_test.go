@@ -327,3 +327,23 @@ func TestPlanSweepCatalog(t *testing.T) {
 		t.Errorf("plan covers %d distinct models, registry has %d", len(seen), len(models))
 	}
 }
+
+// takeSweepSlot waits for a free controller slot. The release is a cleanup
+// registered before the harness, so it runs after the containers are removed.
+func takeSweepSlot(t *testing.T, slots chan struct{}) {
+	slots <- struct{}{}
+	t.Cleanup(func() { <-slots })
+}
+
+func TestSweepSlotOutlivesTheHarness(t *testing.T) {
+	slots := make(chan struct{}, 1)
+	held := -1
+	t.Run("batch", func(t *testing.T) {
+		takeSweepSlot(t, slots)
+		// Where the harness registers its teardown.
+		t.Cleanup(func() { held = len(slots) })
+	})
+	if held != 1 || len(slots) != 0 {
+		t.Fatalf("slots held during teardown = %d, after = %d, want 1 and 0", held, len(slots))
+	}
+}

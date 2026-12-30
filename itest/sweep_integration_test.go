@@ -63,7 +63,7 @@ const (
 )
 
 // startSweepHarness is startClassicHarness with a resource-capped controller.
-// testkit takes no limits, so they are set once it is up.
+// The pinned testkit takes no limits, so they are set once it is up.
 func startSweepHarness(t *testing.T) *itestHarness {
 	t.Helper()
 	h := startHarness(t, loadITestImages().classic, 20*time.Minute)
@@ -285,8 +285,7 @@ func runCatalogSweep(t *testing.T, tier string, defaultBatch int) {
 		for _, batch := range batches {
 			t.Run(fmt.Sprintf("batch%02d", batch.Index), func(t *testing.T) {
 				t.Parallel()
-				slots <- struct{}{}
-				defer func() { <-slots }()
+				takeSweepSlot(t, slots)
 
 				got := runSweepBatch(t, tier, batch, typeOf, emulatorImage)
 				mu.Lock()
