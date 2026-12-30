@@ -239,6 +239,7 @@ func TestExistingNetworkPasses(t *testing.T) {
 
 func TestPullsEveryImageOnceBeforeInspection(t *testing.T) {
 	plan := buildPlan(t, ids("USM8P", "UXGENT", "UXGENT"), mappedConfig("UXGENT"), "public/emu:1.0.0")
+	t.Setenv("DOCKER_AUTH_CONFIG", basicLogin("https://index.docker.io/v1/"))
 	api := &fakeDocker{images: map[string]image.InspectResponse{}}
 	for _, ref := range plan.Images() {
 		api.images[ref] = healthyImage()
