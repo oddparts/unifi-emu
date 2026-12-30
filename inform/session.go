@@ -286,6 +286,10 @@ func (s *Session) buildPayload(now time.Time) []byte {
 	for k, v := range s.st.Provisioned {
 		m[k] = v
 	}
+	if s.st.Adopted && (s.desc.Type == "uap" || s.desc.Type == "uxg") {
+		// Without it the controller can't tell whether its last config was applied.
+		m["cfgversion_effective"] = s.st.CfgVersion
+	}
 	if s.provider != nil {
 		s.provider.Fill(m, now, s.st.clone())
 	}
@@ -293,10 +297,6 @@ func (s *Session) buildPayload(now time.Time) []byte {
 	// provider can report an adoption state the session does not hold.
 	m["inform_url"] = s.st.InformURL
 	m["cfgversion"] = s.st.CfgVersion
-	if s.st.Adopted && (s.desc.Type == "uap" || s.desc.Type == "uxg") {
-		// Without it the controller can't tell whether its last config was applied.
-		m["cfgversion_effective"] = s.st.CfgVersion
-	}
 	m["x_authkey"] = s.st.Key
 	m["default"] = !s.st.Adopted
 	m["_default_key"] = !s.st.Adopted
@@ -573,7 +573,9 @@ func (s *Session) applySetparam(r informResponse) []Effect {
 		cfgvers = r.Cfgversion
 	}
 	deferred := r.SystemCfg != "" && s.deferCfg
-	if cfgvers != "" && !deferred {
+	// While a push waits, the version stays that of the last one applied.
+	waiting := s.deferCfg && s.st.PendingSystemCfg != ""
+	if cfgvers != "" && !deferred && !waiting {
 		s.st.CfgVersion = cfgvers
 	}
 	// Rotate to the mgmt_cfg authkey only while still on the default key.
@@ -592,6 +594,7 @@ func (s *Session) applySetparam(r informResponse) []Effect {
 		effects = append(effects, s.deferSystemCfg(cfgvers, r.SystemCfg)...)
 	case r.SystemCfg != "":
 		s.st.SystemCfg = r.SystemCfg
+		s.st.Provisioned = nil // setstate tables from before this config
 		effects = append(effects, s.applySystemCfg(r.SystemCfg)...)
 	}
 	if r.BlockedSTA != nil {
@@ -728,6 +731,8 @@ func (s *Session) applySetstate(body []byte, cfgversion string) []Effect {
 	}
 	if cfgversion != "" {
 		s.st.CfgVersion = cfgversion
+		// A push still waiting is older than this and must not undo it.
+		s.st.PendingCfgVersion, s.st.PendingSystemCfg = "", ""
 	}
 	if s.st.Provisioned == nil {
 		s.st.Provisioned = map[string]json.RawMessage{}

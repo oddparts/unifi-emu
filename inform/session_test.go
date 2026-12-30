@@ -304,3 +304,68 @@ func TestLastPayloadIsWhatWasEncrypted(t *testing.T) {
 		t.Error("LastPayload returned the session's own slice")
 	}
 }
+
+// Whichever of the two arrives last is what the device runs, so an older
+// setstate table must not stay on top of a newer config push.
+func TestNewerConfigSupersedesSetstateTables(t *testing.T) {
+	const state = `{"_type":"setstate","cfgversion":"old","port_table":[{"port_idx":1,"enable":true}]}`
+	const push = `{"_type":"setparam","cfgversion":"new","system_cfg":"switch.port.1.opmode=switch\nswitch.port.1.status=disabled\n"}`
+	enabled := func(s *Session) any {
+		return decode(t, s)["port_table"].([]any)[0].(map[string]any)["enable"]
+	}
+	for _, deferred := range []bool{false, true} {
+		s := NewSessionWith(uswDesc(), testInformURL, testClock, SessionOptions{DeferCfgVersion: deferred})
+		adopt(s)
+		s.Apply(testClock, []byte(state))
+		s.Apply(testClock, []byte(push))
+		if err := s.MarkApplied("new"); err != nil {
+			t.Fatal(err)
+		}
+		if got := enabled(s); got != false {
+			t.Errorf("deferred=%v, push last: port enable = %v, want false", deferred, got)
+		}
+
+		s.Apply(testClock, []byte(state))
+		if got := enabled(s); got != true {
+			t.Errorf("deferred=%v, setstate last: port enable = %v, want true", deferred, got)
+		}
+	}
+
+	// A push still waiting is older than a setstate that follows it.
+	s := NewSessionWith(uswDesc(), testInformURL, testClock, SessionOptions{DeferCfgVersion: true})
+	adopt(s)
+	s.Apply(testClock, []byte(push))
+	s.Apply(testClock, []byte(state))
+	if err := s.MarkApplied("new"); err != nil {
+		t.Fatal(err)
+	}
+	if got := decode(t, s)["cfgversion"]; got != "old" || enabled(s) != true {
+		t.Errorf("cfgversion = %v, enable = %v after marking a superseded push", got, enabled(s))
+	}
+}
+
+// A bridge reports the version its hardware runs, and nothing but applying
+// the push may move it.
+func TestEffectiveCfgVersionFollowsTheAppliedConfig(t *testing.T) {
+	var fromProvider string
+	s := NewSessionWith(uapDesc(), testInformURL, testClock, SessionOptions{
+		DeferCfgVersion: true,
+		Payload: PayloadFunc(func(m map[string]any, _ time.Time, _ SessionState) {
+			if fromProvider != "" {
+				m["cfgversion_effective"] = fromProvider
+			}
+		}),
+	})
+	adopt(s)
+	s.Apply(testClock, []byte(`{"_type":"setparam","mgmt_cfg":"cfgversion=A\n"}`))
+	s.Apply(testClock, []byte(`{"_type":"setparam","cfgversion":"B","system_cfg":"x=1\n"}`))
+	s.Apply(testClock, []byte(`{"_type":"setparam","mgmt_cfg":"cfgversion=B\n"}`))
+	m := decode(t, s)
+	if m["cfgversion"] != "A" || m["cfgversion_effective"] != "A" {
+		t.Errorf("pending push: cfgversion = %v, effective = %v, want A", m["cfgversion"], m["cfgversion_effective"])
+	}
+	fromProvider = "hardware"
+	if got := decode(t, s)["cfgversion_effective"]; got != "hardware" {
+		t.Errorf("effective = %v, want the provider's", got)
+	}
+}

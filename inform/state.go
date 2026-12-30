@@ -185,6 +185,7 @@ func (s *Session) MarkApplied(cfgversion string) error {
 		s.st.CfgVersion = cfgversion
 	}
 	s.st.SystemCfg = s.st.PendingSystemCfg
+	s.st.Provisioned = nil
 	s.st.PendingCfgVersion, s.st.PendingSystemCfg = "", ""
 	s.applySystemCfg(s.st.SystemCfg)
 	return s.commit(before, track)
