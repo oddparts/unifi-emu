@@ -8,6 +8,7 @@ import (
 	"bytes"
 	"compress/zlib"
 	"encoding/binary"
+	"errors"
 	"fmt"
 	"io"
 
@@ -100,6 +101,11 @@ func (p *Packet) EncodeGCM(keyHex string) ([]byte, error) {
 	return append(head, body...), nil
 }
 
+// maxPayload bounds what a small compressed packet may expand to.
+const maxPayload = 16 << 20
+
+var errPayloadTooLarge = errors.New("decompressed payload is too large")
+
 // Decode parses, decrypts and decompresses one packet with keyHex.
 func Decode(data []byte, keyHex string) (*Packet, error) {
 	if len(data) < headerLen {
@@ -143,6 +149,9 @@ func Decode(data []byte, keyHex string) (*Packet, error) {
 
 	switch {
 	case flags&flagSnappy != 0:
+		if n, err := snappy.DecodedLen(plain); err == nil && n > maxPayload {
+			return nil, errPayloadTooLarge
+		}
 		if plain, err = snappy.Decode(nil, plain); err != nil {
 			return nil, fmt.Errorf("snappy: %w", err)
 		}
@@ -152,8 +161,11 @@ func Decode(data []byte, keyHex string) (*Packet, error) {
 			return nil, fmt.Errorf("zlib: %w", err)
 		}
 		defer zr.Close()
-		if plain, err = io.ReadAll(zr); err != nil {
+		if plain, err = io.ReadAll(io.LimitReader(zr, maxPayload+1)); err != nil {
 			return nil, fmt.Errorf("zlib: %w", err)
+		}
+		if len(plain) > maxPayload {
+			return nil, errPayloadTooLarge
 		}
 	}
 	p.Payload = plain

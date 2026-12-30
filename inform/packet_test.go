@@ -5,6 +5,7 @@ import (
 	"compress/zlib"
 	"encoding/binary"
 	"encoding/hex"
+	"errors"
 	"os"
 	"path/filepath"
 	"strings"
@@ -142,5 +143,17 @@ func TestDecodeGCM(t *testing.T) {
 	}
 	if p.MAC != testMAC || string(p.Payload) != string(plain) {
 		t.Fatalf("got MAC %x payload %q", p.MAC, p.Payload)
+	}
+}
+
+// A packet of a few kilobytes must not expand without limit.
+func TestDecodeBoundsTheDecompressedPayload(t *testing.T) {
+	p := &Packet{Payload: make([]byte, maxPayload+1)}
+	wire, err := p.EncodeGCM(DefaultKey)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := Decode(wire, DefaultKey); !errors.Is(err, errPayloadTooLarge) {
+		t.Fatalf("Decode = %v, want the size refusal", err)
 	}
 }
