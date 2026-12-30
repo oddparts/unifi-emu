@@ -21,9 +21,20 @@ const (
 // dockerLogin installs a docker config file, as `docker login` writes it.
 func dockerLogin(t *testing.T, config string) {
 	t.Helper()
+	previous := resolveLogin
+	resolveLogin = loginFor
+	t.Cleanup(func() { resolveLogin = previous })
 	dir := t.TempDir()
 	t.Setenv("DOCKER_CONFIG", dir)
 	t.Setenv("DOCKER_AUTH_CONFIG", "")
+	// A registry the config does not name goes to the platform's helper.
+	for _, helper := range []string{"pass", "secretservice", "osxkeychain"} {
+		stub := "#!/bin/sh\necho 'credentials not found in native keychain'\nexit 1\n"
+		if err := os.WriteFile(filepath.Join(dir, "docker-credential-"+helper), []byte(stub), 0o700); err != nil {
+			t.Fatal(err)
+		}
+	}
+	t.Setenv("PATH", dir+string(os.PathListSeparator)+os.Getenv("PATH"))
 	if err := os.WriteFile(filepath.Join(dir, "config.json"), []byte(config), 0o600); err != nil {
 		t.Fatal(err)
 	}

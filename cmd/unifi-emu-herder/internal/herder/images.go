@@ -121,7 +121,7 @@ func isPodman(v client.ServerVersionResult) bool {
 // image that is neither pullable nor present is image_pull_failed.
 func pull(ctx context.Context, api DockerAPI, ref string) error {
 	// Public images still pull without a login that cannot be read.
-	login, loginErr := loginFor(ref)
+	login, loginErr := resolveLogin(ref)
 	pullErr := func() error {
 		resp, err := api.ImagePull(ctx, ref, client.ImagePullOptions{RegistryAuth: login.header})
 		if err != nil {

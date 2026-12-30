@@ -20,6 +20,9 @@ type registryLogin struct {
 	secret string
 }
 
+// resolveLogin is loginFor, replaced by tests that must not read real logins.
+var resolveLogin = loginFor
+
 // loginFor reads the login for ref's registry from DOCKER_AUTH_CONFIG or the
 // docker config file, credential helpers included. Its errors carry no detail:
 // a failed helper's error quotes the helper's output.

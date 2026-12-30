@@ -249,6 +249,11 @@ func TestPullsEveryImageOnceBeforeInspection(t *testing.T) {
 	if !reflect.DeepEqual(api.pulled, plan.Images()) {
 		t.Fatalf("pulled %#v, want each image once in plan order %#v", api.pulled, plan.Images())
 	}
+	for _, auth := range api.pullAuth {
+		if auth != "" {
+			t.Fatal("an ordinary test pulled with a registry login from this machine")
+		}
+	}
 }
 
 func TestPullFailureIsImagePullFailed(t *testing.T) {
