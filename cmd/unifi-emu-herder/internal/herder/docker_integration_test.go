@@ -70,14 +70,14 @@ func newDockerITest(t *testing.T) *dockerITest {
 	// The same selection NewDockerBackend makes, so these tests reach the
 	// daemon the binary would rather than skipping on a context-only host.
 	if _, err := selectDocker(ctx, processDockerEnv()); err != nil {
-		t.Skipf("no Docker daemon available: %v", err)
+		unavailable(t, "no Docker daemon available: %v", err)
 	}
 	api, err := testcontainers.NewDockerClientWithOpts(ctx)
 	if err != nil {
-		t.Skipf("no Docker daemon available: %v", err)
+		unavailable(t, "no Docker daemon available: %v", err)
 	}
 	if err := CheckDocker(ctx, api); err != nil {
-		t.Skipf("Docker daemon does not meet the engine/API floor: %v", err)
+		unavailable(t, "Docker daemon does not meet the engine/API floor: %v", err)
 	}
 
 	it := &dockerITest{t: t, ctx: ctx, api: api}
@@ -111,16 +111,25 @@ func (it *dockerITest) requireNativeFixture() {
 		it.t.Fatalf("server version: %v", err)
 	}
 	if want := targetArch(version); inspect.Os != "linux" || inspect.Architecture != want {
-		it.t.Skipf("the fixture image is %s/%s; this daemon needs linux/%s",
+		unavailable(it.t, "the fixture image is %s/%s; this daemon needs linux/%s",
 			inspect.Os, inspect.Architecture, want)
 	}
+}
+
+// unavailable fails a suite that was required to run, and skips it otherwise.
+func unavailable(t *testing.T, format string, args ...any) {
+	t.Helper()
+	if os.Getenv("UNIFI_TEST_REQUIRE") == "1" {
+		t.Fatalf(format, args...)
+	}
+	t.Skipf(format, args...)
 }
 
 func requireImage(t *testing.T, env, how string) string {
 	t.Helper()
 	image := os.Getenv(env)
 	if image == "" {
-		t.Skipf("%s is not set: %s", env, how)
+		unavailable(t, "%s is not set: %s", env, how)
 	}
 	return image
 }
@@ -265,10 +274,7 @@ func (it *dockerITest) imageDigest(ref string) string {
 			return repoDigest
 		}
 	}
-	if os.Getenv("UNIFI_TEST_REQUIRE") == "1" {
-		it.t.Fatalf("image %s has no digest reference", ref)
-	}
-	it.t.Skipf("image %s has no digest reference; push it or run on a runner that pulls by digest", ref)
+	unavailable(it.t, "image %s has no digest reference; push it or run on a runner that pulls by digest", ref)
 	return ""
 }
 
