@@ -7,6 +7,8 @@ import (
 	"slices"
 	"strings"
 	"testing"
+
+	"oddparts.dev/unifi-emu/internal/adopt"
 )
 
 // sweepOutcome is what the sweep measured for one model.
@@ -396,5 +398,41 @@ func TestSweepReportJSONOmitsUnmeasuredAdoption(t *testing.T) {
 		if _, ok := outcome["adopted"]; !ok {
 			t.Errorf("outcome %v drops the adopted field; a false there is a result", outcome)
 		}
+	}
+}
+
+// listedAs records that the controller listed the MAC as the model asked for.
+// The MAC alone says nothing about which model it made of the device.
+func listedAs(o *sweepOutcome, model string) bool {
+	if !strings.EqualFold(model, o.Model) {
+		o.Note = fmt.Sprintf("the controller listed it as %q", model)
+		return false
+	}
+	o.Note = ""
+	return true
+}
+
+// recordAdoption records an adoption only of the model asked for.
+func recordAdoption(o *sweepOutcome, device adopt.Device) {
+	note := o.Note
+	if !listedAs(o, device.Model) {
+		return
+	}
+	o.Note = note
+	o.Adopted = device.State == 1 && device.Adopted
+}
+
+func TestAdoptionOfAnotherModelIsNotRecorded(t *testing.T) {
+	connected := adopt.Device{State: 1, Adopted: true, Model: "U6LR"}
+	o := sweepOutcome{Model: "U7PRO", Registered: true}
+	recordAdoption(&o, connected)
+	if o.Adopted || !strings.Contains(o.Note, "U6LR") {
+		t.Errorf("outcome = %+v, want not adopted and the listed model noted", o)
+	}
+	connected.Model = "U7PRO"
+	o = sweepOutcome{Model: "U7PRO", Note: "batch effect"}
+	recordAdoption(&o, connected)
+	if !o.Adopted || o.Note != "batch effect" {
+		t.Errorf("outcome = %+v, want adopted with its note kept", o)
 	}
 }

@@ -343,7 +343,7 @@ func runSweepBatch(
 
 	markRegistered(t, h, client, outcomes, sweepSettle)
 	for i := range outcomes {
-		if !outcomes[i].Registered {
+		if !outcomes[i].Registered && outcomes[i].Note == "" {
 			outcomes[i].Note = fmt.Sprintf("never listed within %s alongside %d other models",
 				sweepSettle, len(batch.Models)-1)
 		}
@@ -361,7 +361,7 @@ func runSweepBatch(
 				outcomes[i].Note = err.Error()
 				continue
 			}
-			outcomes[i].Adopted = device.State == 1 && device.Adopted
+			recordAdoption(&outcomes[i], device)
 			probeGatewayBGP(t, h.ctx, client, &outcomes[i])
 		}
 	}
@@ -387,12 +387,12 @@ func markRegistered(
 			t.Logf("stat/device: %v", err)
 			missing = len(outcomes)
 		} else {
-			listed := make(map[string]bool, len(list))
+			listed := make(map[string]string, len(list)) // MAC -> model
 			for _, device := range list {
-				listed[strings.ToLower(device.MAC)] = true
+				listed[strings.ToLower(device.MAC)] = device.Model
 			}
 			for i := range outcomes {
-				if listed[strings.ToLower(outcomes[i].MAC)] {
+				if model, ok := listed[strings.ToLower(outcomes[i].MAC)]; ok && listedAs(&outcomes[i], model) {
 					outcomes[i].Registered = true
 				}
 				if !outcomes[i].Registered {
@@ -472,6 +472,9 @@ func confirmSweepFailures(
 					outcome.Registered = false
 					outcome.Note = fmt.Sprintf("never listed in %s, alone on a fresh controller "+
 						"(also missed in batch %d)", sweepSettle, outcome.Batch)
+					if solo[0].Note != "" {
+						outcome.Note = solo[0].Note
+					}
 					outcomes[index] = outcome
 					return
 				}
@@ -485,7 +488,7 @@ func confirmSweepFailures(
 					if err != nil {
 						outcome.Note = fmt.Sprintf("registered alone but did not adopt: %v", err)
 					} else {
-						outcome.Adopted = device.State == 1 && device.Adopted
+						recordAdoption(&outcome, device)
 						probeGatewayBGP(t, h.ctx, client, &outcome)
 					}
 				}
