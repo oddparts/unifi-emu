@@ -7,7 +7,6 @@ import (
 	"log"
 	"net"
 	"net/http"
-	"strings"
 	"sync"
 	"time"
 
@@ -266,9 +265,10 @@ func (d *device) applyResponse(body []byte) {
 		case inform.EffectInterval:
 			d.interval = e.Interval
 		case inform.EffectMgmtCfg:
+			// Never the content: it carries the adoption key.
 			if e.Text != d.lastMgmt {
 				d.lastMgmt = e.Text
-				logs = append(logs, fmt.Sprintf("%s: mgmt_cfg: %q", d.spec.MAC, scrubMgmtCfg(e.Text)))
+				logs = append(logs, fmt.Sprintf("%s: mgmt_cfg changed", d.spec.MAC))
 			}
 		case inform.EffectLocate:
 			logs = append(logs, fmt.Sprintf("%s: locate LED %s", d.spec.MAC, e.Text))
@@ -314,39 +314,4 @@ func (d *device) applyResponse(body []byte) {
 	for _, l := range logs {
 		log.Print(l)
 	}
-}
-
-var secretConfigSubstrings = []string{
-	"authkey", "passphrase", "password", "passwd", "psk", "pre_shared",
-	"secret", "token", "credential", "private_key", "ssh_key",
-}
-
-// scrubMgmtCfg redacts secret values before controller mgmt_cfg reaches logs.
-func scrubMgmtCfg(cfg string) string {
-	lines := strings.Split(cfg, "\n")
-	for i, line := range lines {
-		body := strings.TrimSuffix(line, "\r")
-		k, _, ok := strings.Cut(body, "=")
-		if !ok || !isSecretConfigKey(k) {
-			continue
-		}
-		suffix := ""
-		if len(body) < len(line) {
-			suffix = "\r"
-		}
-		lines[i] = k + "=[REDACTED]" + suffix
-	}
-	return strings.Join(lines, "\n")
-}
-
-func isSecretConfigKey(key string) bool {
-	norm := strings.ToLower(strings.TrimSpace(key))
-	norm = strings.ReplaceAll(norm, "-", "_")
-	norm = strings.ReplaceAll(norm, ".", "_")
-	for _, needle := range secretConfigSubstrings {
-		if strings.Contains(norm, needle) {
-			return true
-		}
-	}
-	return false
 }

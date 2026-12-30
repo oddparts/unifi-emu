@@ -36,11 +36,11 @@ func TestSetparamLogsMgmtCfgTransitions(t *testing.T) {
 	cfg := `{"_type":"setparam","mgmt_cfg":"cfgversion=abc123\nauthkey=4c36cd132e0a811601a3e0ca5793b677\n"}`
 	d.applyResponse([]byte(cfg))
 	d.applyResponse([]byte(cfg)) // identical repeat: must stay silent
-	if n := strings.Count(logs.String(), ": mgmt_cfg: "); n != 1 {
+	if n := strings.Count(logs.String(), ": mgmt_cfg changed"); n != 1 {
 		t.Fatalf("identical mgmt_cfg logged %d times, want 1: %q", n, logs.String())
 	}
 	d.applyResponse([]byte(`{"_type":"setparam","mgmt_cfg":"cfgversion=def456\nauthkey=4c36cd132e0a811601a3e0ca5793b677\n"}`))
-	if n := strings.Count(logs.String(), ": mgmt_cfg: "); n != 2 {
+	if n := strings.Count(logs.String(), ": mgmt_cfg changed"); n != 2 {
 		t.Fatalf("changed mgmt_cfg logged %d times total, want 2: %q", n, logs.String())
 	}
 }
@@ -74,31 +74,19 @@ func TestConnectedDeviceIgnoresRepeatedMgmtCfg(t *testing.T) {
 	}
 }
 
-func TestSetparamScrubsSecretsInMgmtCfgLog(t *testing.T) {
+func TestRepliesNeverLogKeysOrMgmtCfg(t *testing.T) {
 	var logs lockedBuffer
 	log.SetOutput(&logs)
 	t.Cleanup(func() { log.SetOutput(os.Stderr) })
 
-	const secretKey = "4c36cd132e0a811601a3e0ca5793b677"
-	const secretPass = "hunter2secret"
-	const secretPSK = "psk999secret"
-
+	const sentinel = "5e17a1005e17a1005e17a1005e17a100"
 	d := mustDevice(t, DeviceSpec{MAC: "00:15:6d:00:00:01", Model: "U7MP", IP: "10.0.0.57"})
-	cfg := `{"_type":"setparam","mgmt_cfg":"cfgversion=abc123\nauthkey=` + secretKey +
-		`\nwireless.1.passphrase=` + secretPass +
-		`\nx_psk=` + secretPSK +
-		`\nuse_aes_gcm=true\n"}`
-	d.applyResponse([]byte(cfg))
+	// The second line has a name nothing would recognise as a secret.
+	d.applyResponse([]byte(`{"_type":"setparam","mgmt_cfg":"authkey=` + sentinel +
+		`\nunlisted_field=` + sentinel + `\n` + sentinel + `\n"}`))
+	d.applyResponse([]byte(`{"_type":"cmd","cmd":"set-adopt","key":"` + sentinel + `"}`))
 
-	got := logs.String()
-	for _, secret := range []string{secretKey, secretPass, secretPSK} {
-		if strings.Contains(got, secret) {
-			t.Fatalf("mgmt_cfg log leaked secret %q: %s", secret, got)
-		}
-	}
-	for _, keep := range []string{"cfgversion=abc123", "use_aes_gcm=true", "authkey=[REDACTED]"} {
-		if !strings.Contains(got, keep) {
-			t.Fatalf("mgmt_cfg log missing %q: %s", keep, got)
-		}
+	if got := logs.String(); strings.Contains(got, sentinel) || strings.Contains(got, "unlisted_field") {
+		t.Fatalf("log leaked mgmt_cfg or a key: %s", got)
 	}
 }
