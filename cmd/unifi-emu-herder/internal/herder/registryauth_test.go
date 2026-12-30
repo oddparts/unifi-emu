@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/moby/moby/api/pkg/authconfig"
 	"github.com/moby/moby/api/types/image"
@@ -124,7 +125,7 @@ func TestPullWithoutALoginIsAnonymous(t *testing.T) {
 
 func TestPullFailureNeverShowsTheLogin(t *testing.T) {
 	dockerLogin(t, basicLogin("registry.example"))
-	login, err := loginFor(privateImage)
+	login, err := loginFor(context.Background(), privateImage)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -143,6 +144,34 @@ func TestUnreadableLoginIsReportedWithoutItsOutput(t *testing.T) {
 	assertNoLogin(t, err)
 	if !strings.Contains(err.Error(), "docker login is not readable") {
 		t.Errorf("error %q does not say the login was the problem", err)
+	}
+}
+
+// A keychain waiting to be unlocked never answers, and one that floods
+// stdout must not be read without end.
+func TestStuckCredentialHelperDoesNotOutlastStartup(t *testing.T) {
+	for name, script := range map[string]string{
+		"hangs":         "exec sleep 30",
+		"hangs, forked": "sleep 30",
+		"floods":        "exec yes",
+	} {
+		t.Run(name, func(t *testing.T) {
+			credentialHelper(t, script)
+			ctx, cancel := context.WithTimeout(context.Background(), 200*time.Millisecond)
+			defer cancel()
+			api := &fakeDocker{images: map[string]image.InspectResponse{privateImage: healthyImage()}}
+			plan := buildPlan(t, ids("USM8P"), RuntimeConfig{}, privateImage)
+			started := time.Now()
+			err := PullAndInspect(ctx, api, plan)
+			if took := time.Since(started); took > 5*time.Second {
+				t.Fatalf("the pull took %s", took)
+			}
+			if name != "floods" {
+				assertFailure(t, err, CodeStartupTimeout, PhasePull)
+			} else if err != nil {
+				t.Fatal(err)
+			}
+		})
 	}
 }
 

@@ -3,6 +3,7 @@
 package herder
 
 import (
+	"context"
 	"os"
 	"testing"
 )
@@ -10,6 +11,6 @@ import (
 // TestMain keeps tests with a fake daemon away from this machine's registry
 // logins; the tests about logins opt back in through dockerLogin.
 func TestMain(m *testing.M) {
-	resolveLogin = func(string) (registryLogin, error) { return registryLogin{}, nil }
+	resolveLogin = func(context.Context, string) (registryLogin, error) { return registryLogin{}, nil }
 	os.Exit(m.Run())
 }
