@@ -240,3 +240,37 @@ func TestRadioTableDeclaresChannelWidths(t *testing.T) {
 		}
 	}
 }
+
+// A disabled radio, or wireless switched off altogether, broadcasts nothing.
+func TestAPDisabledRadioHasNoVAPs(t *testing.T) {
+	const cfg = `radio.1.phyname=wifi-ng\nradio.2.phyname=wifi-na\n` +
+		`wireless.1.parent=wifi-ng\nwireless.1.ssid=two\nwireless.2.parent=wifi-na\nwireless.2.ssid=five\n`
+	for name, tc := range map[string]struct {
+		off  string
+		want []string
+	}{
+		"one radio":    {`radio.2.status=disabled`, []string{"two"}},
+		"all radios":   {`radio.status=disabled`, nil},
+		"all wireless": {`wireless.status=disabled`, nil},
+	} {
+		s := NewSession(apDesc(), testInformURL, testClock)
+		adopt(s)
+		s.Apply(testClock, []byte(`{"_type":"setparam","cfgversion":"c","system_cfg":"`+cfg+tc.off+`\n"}`))
+		var got []string
+		for _, v := range decode(t, s)["vap_table"].([]any) {
+			got = append(got, v.(map[string]any)["essid"].(string))
+		}
+		if !slices.Equal(got, tc.want) {
+			t.Errorf("%s disabled: vaps = %q, want %q", name, got, tc.want)
+		}
+	}
+}
+
+func TestPortSettingsApplyWithoutOpmode(t *testing.T) {
+	s := NewSession(switchDesc(2), testInformURL, testClock)
+	adopt(s)
+	s.Apply(testClock, []byte(`{"_type":"setparam","cfgversion":"c","system_cfg":"switch.port.2.status=disabled\nswitch.port.2.name=spare\n"}`))
+	ports := rows(t, s, "port_table", "port_idx")
+	wantFields(t, "port 2", ports["2"], map[string]any{"name": "spare", "enable": false, "up": false, "speed": 0})
+	wantFields(t, "port 1", ports["1"], map[string]any{"name": "Port 1", "enable": nil, "up": true})
+}

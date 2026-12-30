@@ -49,11 +49,10 @@ func applyPortSettings(table []map[string]any, cfg map[string]string) {
 	for _, row := range table {
 		idx, _ := row["port_idx"].(int)
 		p := "switch.port." + strconv.Itoa(idx) + "."
-		opmode, ok := cfg[p+"opmode"]
-		if !ok {
-			continue
+		opmode, hasMode := cfg[p+"opmode"]
+		if hasMode {
+			row["op_mode"] = opmode
 		}
-		row["op_mode"] = opmode
 		if name, ok := cfg[p+"name"]; ok {
 			row["name"] = name
 		}
@@ -70,7 +69,11 @@ func applyPortSettings(table []map[string]any, cfg map[string]string) {
 		if mode, ok := poeModes[cfg[p+"poe"]]; ok && row["port_poe"] == true {
 			row["poe_mode"], row["poe_enable"] = mode, mode != "off"
 		}
-		enabled := cfg[p+"status"] != "disabled"
+		status, hasStatus := cfg[p+"status"]
+		if !hasMode && !hasStatus {
+			continue
+		}
+		enabled := status != "disabled"
 		row["enable"] = enabled
 		if !enabled {
 			row["up"], row["speed"] = false, 0
@@ -109,11 +112,17 @@ func applyAPSettings(m map[string]any, desc Descriptor, cfg map[string]string) {
 	if len(byPhy) == 0 {
 		return
 	}
+	off := map[string]bool{} // phyname -> radio switched off
+	for _, n := range indexes(cfg, "radio.") {
+		p := "radio." + strconv.Itoa(n) + "."
+		off[cfg[p+"phyname"]] = cfg[p+"status"] == "disabled"
+	}
+	allOff := cfg["radio.status"] == "disabled" || cfg["wireless.status"] == "disabled"
 	vaps := []map[string]any{}
 	for _, n := range indexes(cfg, "wireless.") {
 		p := "wireless." + strconv.Itoa(n) + "."
 		radio, ok := byPhy[cfg[p+"parent"]]
-		if !ok || cfg[p+"ssid"] == "" || cfg[p+"status"] == "disabled" {
+		if !ok || allOff || off[cfg[p+"parent"]] || cfg[p+"ssid"] == "" || cfg[p+"status"] == "disabled" {
 			continue
 		}
 		vap := vapRow(macHeader(desc.MAC), len(vaps))
