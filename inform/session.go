@@ -2,6 +2,7 @@ package inform
 
 import (
 	"bytes"
+	"cmp"
 	"encoding/json"
 	"fmt"
 	"net"
@@ -593,7 +594,7 @@ func (s *Session) applySetparam(r informResponse) []Effect {
 	case deferred:
 		effects = append(effects, s.deferSystemCfg(cfgvers, r.SystemCfg)...)
 	case r.SystemCfg != "":
-		s.st.SystemCfg = r.SystemCfg
+		s.st.SystemCfg, s.st.SystemCfgVersion = r.SystemCfg, cfgvers
 		s.st.Provisioned = nil // setstate tables from before this config
 		effects = append(effects, s.applySystemCfg(r.SystemCfg)...)
 	}
@@ -616,11 +617,16 @@ func (s *Session) deferSystemCfg(cfgversion, cfg string) []Effect {
 	switch {
 	case cfgversion == s.st.CfgVersion && cfg == s.st.SystemCfg:
 		s.st.PendingCfgVersion, s.st.PendingSystemCfg = "", ""
+		s.st.SystemCfgVersion = cfgversion
 		return nil
 	case cfgversion == s.st.PendingCfgVersion && cfg == s.st.PendingSystemCfg:
 		return nil
 	}
 	s.st.PendingCfgVersion, s.st.PendingSystemCfg = cfgversion, cfg
+	if s.st.CfgVersion == cfgversion {
+		// A mgmt_cfg or setstate announced it before its config arrived.
+		s.st.CfgVersion = cmp.Or(s.st.SystemCfgVersion, "0")
+	}
 	return []Effect{{Kind: EffectCfgPending, Text: cfgversion}}
 }
 
@@ -729,18 +735,25 @@ func (s *Session) applySetstate(body []byte, cfgversion string) []Effect {
 	if err := json.Unmarshal(body, &raw); err != nil {
 		return []Effect{{Kind: EffectDecodeError, Text: err.Error()}}
 	}
-	if cfgversion != "" {
-		s.st.CfgVersion = cfgversion
-		// A push still waiting is older than this and must not undo it.
-		s.st.PendingCfgVersion, s.st.PendingSystemCfg = "", ""
-	}
 	if s.st.Provisioned == nil {
 		s.st.Provisioned = map[string]json.RawMessage{}
 	}
+	tables := false
 	for _, k := range []string{"radio_table", "vap_table", "port_table", "port_overrides"} {
 		if v, ok := raw[k]; ok {
-			s.st.Provisioned[k] = v
+			s.st.Provisioned[k], tables = v, true
 		}
+	}
+	// A bare version says nothing about a push the hardware has yet to take.
+	if s.deferCfg && s.st.PendingSystemCfg != "" && !tables {
+		return nil
+	}
+	if cfgversion != "" && cfgversion != s.st.PendingCfgVersion {
+		s.st.CfgVersion = cfgversion
+	}
+	if tables || cfgversion != "" {
+		// A push still waiting is older than this and must not undo it.
+		s.st.PendingCfgVersion, s.st.PendingSystemCfg = "", ""
 	}
 	return nil
 }

@@ -35,6 +35,9 @@ type SessionState struct {
 	SystemCfg         string `json:"system_cfg,omitempty"`
 	PendingCfgVersion string `json:"pending_cfgversion,omitempty"`
 	PendingSystemCfg  string `json:"pending_system_cfg,omitempty"`
+	// SystemCfgVersion is SystemCfg's own version. CfgVersion falls back to
+	// it when a version turns out to have been announced ahead of its config.
+	SystemCfgVersion string `json:"system_cfgversion,omitempty"`
 
 	// Firmware is the version the controller last upgraded the device to.
 	// A resumed session reports it in place of Descriptor.Version, so a
@@ -65,7 +68,7 @@ func (st SessionState) equal(o SessionState) bool {
 		st.UseAESGCM == o.UseAESGCM && st.InformURL == o.InformURL &&
 		maps.EqualFunc(st.Provisioned, o.Provisioned, func(a, b json.RawMessage) bool { return bytes.Equal(a, b) }) &&
 		st.SystemCfg == o.SystemCfg && st.PendingCfgVersion == o.PendingCfgVersion &&
-		st.PendingSystemCfg == o.PendingSystemCfg && st.Firmware == o.Firmware &&
+		st.PendingSystemCfg == o.PendingSystemCfg && st.SystemCfgVersion == o.SystemCfgVersion && st.Firmware == o.Firmware &&
 		slices.Equal(st.BlockedSTA, o.BlockedSTA) && st.BlockedSTAKnown == o.BlockedSTAKnown &&
 		maps.Equal(st.OutletRelay, o.OutletRelay)
 }
@@ -184,7 +187,7 @@ func (s *Session) MarkApplied(cfgversion string) error {
 	if cfgversion != "" {
 		s.st.CfgVersion = cfgversion
 	}
-	s.st.SystemCfg = s.st.PendingSystemCfg
+	s.st.SystemCfg, s.st.SystemCfgVersion = s.st.PendingSystemCfg, cfgversion
 	s.st.Provisioned = nil
 	s.st.PendingCfgVersion, s.st.PendingSystemCfg = "", ""
 	s.applySystemCfg(s.st.SystemCfg)

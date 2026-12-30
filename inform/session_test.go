@@ -331,16 +331,60 @@ func TestNewerConfigSupersedesSetstateTables(t *testing.T) {
 		}
 	}
 
-	// A push still waiting is older than a setstate that follows it.
-	s := NewSessionWith(uswDesc(), testInformURL, testClock, SessionOptions{DeferCfgVersion: true})
-	adopt(s)
-	s.Apply(testClock, []byte(push))
-	s.Apply(testClock, []byte(state))
-	if err := s.MarkApplied("new"); err != nil {
-		t.Fatal(err)
+	// A push still waiting is older than a setstate that follows it, with
+	// or without a version of its own.
+	for want, body := range map[string]string{
+		"old": state,
+		"0":   `{"_type":"setstate","port_table":[{"port_idx":1,"enable":true}]}`,
+	} {
+		s := NewSessionWith(uswDesc(), testInformURL, testClock, SessionOptions{DeferCfgVersion: true})
+		adopt(s)
+		s.Apply(testClock, []byte(push))
+		s.Apply(testClock, []byte(body))
+		if err := s.MarkApplied("new"); err != nil {
+			t.Fatal(err)
+		}
+		if got := decode(t, s)["cfgversion"]; got != want || enabled(s) != true {
+			t.Errorf("cfgversion = %v, enable = %v after marking a superseded push", got, enabled(s))
+		}
 	}
-	if got := decode(t, s)["cfgversion"]; got != "old" || enabled(s) != true {
-		t.Errorf("cfgversion = %v, enable = %v after marking a superseded push", got, enabled(s))
+}
+
+// A version announced without its configuration neither acknowledges nor
+// drops a push the hardware has yet to take.
+func TestVersionAloneDoesNotApplyAPush(t *testing.T) {
+	const (
+		pushA    = `{"_type":"setparam","cfgversion":"A","system_cfg":"x=1\n"}`
+		pushB    = `{"_type":"setparam","cfgversion":"B","system_cfg":"x=2\n"}`
+		mgmtB    = `{"_type":"setparam","mgmt_cfg":"cfgversion=B\n"}`
+		setstate = `{"_type":"setstate","cfgversion":"B"}`
+		tables   = `{"_type":"setstate","cfgversion":"B","port_table":[]}`
+	)
+	for name, replies := range map[string][]string{
+		"setstate after the push":       {pushB, setstate},
+		"mgmt_cfg before the push":      {mgmtB, pushB},
+		"setstate before the push":      {setstate, pushB},
+		"tables naming the dropped one": {pushB, tables},
+	} {
+		s := NewSessionWith(uswDesc(), testInformURL, testClock, SessionOptions{DeferCfgVersion: true})
+		adopt(s)
+		s.Apply(testClock, []byte(pushA))
+		if err := s.MarkApplied("A"); err != nil {
+			t.Fatal(err)
+		}
+		for _, r := range replies {
+			s.Apply(testClock, []byte(r))
+		}
+		if got := decode(t, s)["cfgversion"]; got != "A" {
+			t.Errorf("%s: cfgversion = %v before B is applied, want A", name, got)
+		}
+		s.Apply(testClock, []byte(pushB)) // the controller re-sends it
+		if err := s.MarkApplied("B"); err != nil {
+			t.Fatal(err)
+		}
+		if st := s.State(); st.CfgVersion != "B" || st.SystemCfg != "x=2\n" {
+			t.Errorf("%s: applied %q %q, want B", name, st.CfgVersion, st.SystemCfg)
+		}
 	}
 }
 

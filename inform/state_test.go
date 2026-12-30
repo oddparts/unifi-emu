@@ -281,7 +281,7 @@ func TestSessionStateJSON(t *testing.T) {
 		Key: adoptKey, CfgVersion: "c", Adopted: true, UseAESGCM: true, InformURL: adoptURI,
 		Provisioned:       map[string]json.RawMessage{"vap_table": json.RawMessage(`[]`)},
 		SystemCfg:         "a=1",
-		PendingCfgVersion: "d", PendingSystemCfg: "a=2", Firmware: "9.9.9",
+		PendingCfgVersion: "d", PendingSystemCfg: "a=2", SystemCfgVersion: "c", Firmware: "9.9.9",
 		BlockedSTA: []string{"02:00:00:00:b1:01"}, BlockedSTAKnown: true,
 		OutletRelay: map[int]bool{2: false},
 	}
@@ -289,7 +289,7 @@ func TestSessionStateJSON(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	const want = `{"authkey":"aa03d5cfcc0d08eaf66e1cb798b07522","cfgversion":"c","adopted":true,"use_aes_gcm":true,"inform_url":"http://172.30.0.2:8080/inform","provisioned":{"vap_table":[]},"system_cfg":"a=1","pending_cfgversion":"d","pending_system_cfg":"a=2","firmware":"9.9.9","blocked_sta":["02:00:00:00:b1:01"],"blocked_sta_known":true,"outlet_relay":{"2":false}}`
+	const want = `{"authkey":"aa03d5cfcc0d08eaf66e1cb798b07522","cfgversion":"c","adopted":true,"use_aes_gcm":true,"inform_url":"http://172.30.0.2:8080/inform","provisioned":{"vap_table":[]},"system_cfg":"a=1","pending_cfgversion":"d","pending_system_cfg":"a=2","system_cfgversion":"c","firmware":"9.9.9","blocked_sta":["02:00:00:00:b1:01"],"blocked_sta_known":true,"outlet_relay":{"2":false}}`
 	if string(b) != want {
 		t.Errorf("encoded state:\n%s\nwant\n%s", b, want)
 	}
