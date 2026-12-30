@@ -76,6 +76,11 @@ func TestWaitController(t *testing.T) {
 	}
 	gone := httptest.NewServer(http.NotFoundHandler())
 	gone.Close()
+	login := httptest.NewServer(http.RedirectHandler(gone.URL+"/login", http.StatusFound))
+	defer login.Close()
+	if err := waitController(ctx, login.URL+"/inform", time.Second); err != nil {
+		t.Errorf("redirecting proxy: %v", err)
+	}
 	if err := waitController(ctx, gone.URL+"/inform", 50*time.Millisecond); err == nil {
 		t.Error("unreachable controller reported reachable")
 	}

@@ -89,6 +89,12 @@ func editDistance(a, b string) int {
 	return row[len(b)]
 }
 
+// probeClient does not follow redirects: a redirect is already an answer, and
+// where it points need not work for the inform POST to.
+var probeClient = &http.Client{
+	CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
+}
+
 // waitController blocks until anything answers at informURL, so a wrong
 // address fails the run. A timeout of 0 skips the check.
 func waitController(ctx context.Context, informURL string, timeout time.Duration) error {
@@ -102,7 +108,7 @@ func waitController(ctx context.Context, informURL string, timeout time.Duration
 		if err != nil {
 			return err
 		}
-		resp, err := http.DefaultClient.Do(req)
+		resp, err := probeClient.Do(req)
 		if err == nil {
 			return resp.Body.Close()
 		}
