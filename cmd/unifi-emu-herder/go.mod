@@ -10,7 +10,7 @@ require (
 	github.com/moby/moby/api v1.57.0
 	github.com/moby/moby/client v0.6.3
 	github.com/testcontainers/testcontainers-go v0.45.0
-	oddparts.dev/unifi-emu v0.7.0
+	oddparts.dev/unifi-emu v0.8.0
 )
 
 require (
