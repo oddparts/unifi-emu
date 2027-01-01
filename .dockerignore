@@ -2,6 +2,5 @@
 tmp
 .opencode
 docs
-scripts/itest.sh
 scripts/*.example.yaml
 assets/
