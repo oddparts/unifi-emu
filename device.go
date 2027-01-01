@@ -156,8 +156,10 @@ type device struct {
 	lastMgmt string
 
 	// save persists the session state whenever it changes, nil when the
-	// fleet has no state directory. Set before run starts.
+	// fleet has no state store. Set before run starts.
 	save func(inform.SessionState) error
+	// onState notifies fleet waiters after d.state transitions. Set before run starts.
+	onState func()
 }
 
 // SerialMax is the longest serial a device may report. A real UniFi serial
@@ -242,6 +244,7 @@ func newDevice(spec DeviceSpec, informURL string) (*device, error) {
 func (d *device) applyResponse(body []byte) {
 	effects := d.session.Apply(time.Now(), body)
 	d.mu.Lock()
+	prev := d.state
 	var logs []string
 	for _, e := range effects {
 		switch e.Kind {
@@ -310,7 +313,11 @@ func (d *device) applyResponse(body []byte) {
 			}
 		}
 	}
+	changed := d.state != prev
 	d.mu.Unlock()
+	if changed && d.onState != nil {
+		d.onState()
+	}
 	for _, l := range logs {
 		log.Print(l)
 	}

@@ -3,6 +3,7 @@ package emu
 import (
 	"context"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -162,4 +163,37 @@ func TestWaitState(t *testing.T) {
 
 	// Stop must be safe to call again (the deferred Stop above runs third).
 	e.Stop()
+}
+
+func TestWaitStateWakesMultipleWaiters(t *testing.T) {
+	c := informtest.New(t)
+	e := New(c.URL(), WithInformInterval(20*time.Millisecond))
+	spec := uapSpec()
+	if err := e.Add(spec); err != nil {
+		t.Fatalf("Add: %v", err)
+	}
+	if err := e.Start(context.Background()); err != nil {
+		t.Fatalf("Start: %v", err)
+	}
+	defer e.Stop()
+
+	const waiters = 4
+	errs := make(chan error, waiters)
+	var wg sync.WaitGroup
+	for range waiters {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			errs <- e.WaitState(waitCtx(t, 2*time.Second), spec.MAC, StateConnected)
+		}()
+	}
+
+	adoptAll(c)
+	wg.Wait()
+	close(errs)
+	for err := range errs {
+		if err != nil {
+			t.Errorf("WaitState: %v", err)
+		}
+	}
 }

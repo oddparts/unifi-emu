@@ -164,11 +164,16 @@ func (d *device) informOnce(ctx context.Context) {
 	d.mu.Unlock()
 	d.applyResponse(dec.Payload)
 	if wasAdopting {
+		var connected bool
 		d.mu.Lock()
 		if d.session.Adopted() && d.state == StateAdopting {
 			d.state = StateConnected
+			connected = true
 			log.Printf("[%s] adoption handshake complete -> CONNECTED", d.spec.MAC)
 		}
 		d.mu.Unlock()
+		if connected && d.onState != nil {
+			d.onState()
+		}
 	}
 }

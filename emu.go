@@ -63,6 +63,7 @@ type Emu struct {
 
 	mu      sync.Mutex
 	devices map[string]*device // keyed by normalized MAC
+	notify  chan struct{}      // closed and replaced on every device state change
 	started bool
 	cancel  context.CancelFunc
 	wg      sync.WaitGroup
@@ -78,6 +79,7 @@ func New(informURL string, opts ...Option) *Emu {
 		informURL: informURL,
 		interval:  10 * time.Second,
 		devices:   map[string]*device{},
+		notify:    make(chan struct{}),
 	}
 	for _, opt := range opts {
 		opt(e)
@@ -132,6 +134,7 @@ func (e *Emu) Add(specs ...DeviceSpec) error {
 			return err
 		}
 		d.interval = e.interval
+		d.onState = e.notifyState
 		if e.capture != nil {
 			d.capture = e.capture
 		}
@@ -159,6 +162,13 @@ func (e *Emu) keepState(d *device, resumed bool) error {
 		}
 	}
 	return nil
+}
+
+func (e *Emu) notifyState() {
+	e.mu.Lock()
+	close(e.notify)
+	e.notify = make(chan struct{})
+	e.mu.Unlock()
 }
 
 // Start launches one inform goroutine per device, all tied to ctx. Start is
@@ -205,17 +215,24 @@ func (e *Emu) State(mac string) (DeviceState, bool) {
 	return d.State(), true
 }
 
-// WaitState polls every 10ms until mac reaches want or ctx is done. The
-// timeout error names the last observed state so a stalled adoption tells
-// the caller where it stalled.
+// WaitState blocks until mac reaches want or ctx is done. The timeout error
+// names the last observed state so a stalled adoption tells the caller where
+// it stalled.
 func (e *Emu) WaitState(ctx context.Context, mac string, want DeviceState) error {
-	got, ok := e.State(mac)
-	if !ok {
+	norm, err := normalizeMAC(mac)
+	if err != nil {
 		return fmt.Errorf("unknown device %q", mac)
 	}
-	tick := time.NewTicker(10 * time.Millisecond)
-	defer tick.Stop()
 	for {
+		// Read notify before sampling state so any transition missed by State() closes ch.
+		e.mu.Lock()
+		d, ok := e.devices[norm]
+		ch := e.notify
+		e.mu.Unlock()
+		if !ok {
+			return fmt.Errorf("unknown device %q", mac)
+		}
+		got := d.State()
 		if got == want {
 			return nil
 		}
@@ -223,11 +240,7 @@ func (e *Emu) WaitState(ctx context.Context, mac string, want DeviceState) error
 		case <-ctx.Done():
 			return fmt.Errorf("waiting for %s to reach %s: %w (last state %s)",
 				mac, want, ctx.Err(), got)
-		case <-tick.C:
-			got, ok = e.State(mac)
-			if !ok {
-				return fmt.Errorf("unknown device %q", mac)
-			}
+		case <-ch:
 		}
 	}
 }
