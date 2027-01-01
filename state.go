@@ -12,6 +12,28 @@ import (
 	"oddparts.dev/unifi-emu/inform"
 )
 
+// StateStore loads and persists per-device adoption state keyed by MAC.
+// Load returns (nil, nil) when no state has been saved for mac yet.
+type StateStore interface {
+	Load(mac string) (*inform.SessionState, error)
+	Save(mac string, state inform.SessionState) error
+}
+
+type fileStateStore struct {
+	dir string
+}
+
+func (s *fileStateStore) Load(mac string) (*inform.SessionState, error) {
+	return loadState(s.dir, mac)
+}
+
+func (s *fileStateStore) Save(mac string, st inform.SessionState) error {
+	if err := os.MkdirAll(s.dir, 0o700); err != nil {
+		return fmt.Errorf("state directory: %w", err)
+	}
+	return saveState(s.dir, mac, st)
+}
+
 // stateFile is the name of a device's state file inside a state directory:
 // the MAC's twelve hex digits, lowercase, with no separators, then ".json".
 // Colons are left out because docker cp and scp read one as a host

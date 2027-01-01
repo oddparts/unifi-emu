@@ -8,6 +8,7 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
+	"time"
 
 	"oddparts.dev/unifi-emu/informtest"
 )
@@ -22,7 +23,7 @@ func captureFile(t *testing.T, d *device) string {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = f.Close() })
-	d.capture = &captureSink{f: f}
+	d.capture = &captureSink{w: f}
 	return path
 }
 
@@ -74,5 +75,42 @@ func TestCaptureRecordsThePayloadThatWasSent(t *testing.T) {
 	}
 	if m["notif_reason"] != "cmd" {
 		t.Errorf("captured inform has no command answer: notif_reason = %v", m["notif_reason"])
+	}
+}
+
+func TestWithCaptureWriter(t *testing.T) {
+	c := informtest.New(t)
+	adoptAll(c)
+	var buf bytes.Buffer
+	spec := uapSpec()
+	e := startFleet(t, c, spec, WithCaptureWriter(&buf))
+	if err := e.WaitState(waitCtx(t, 2*time.Second), spec.MAC, StateConnected); err != nil {
+		t.Fatal(err)
+	}
+	e.Stop()
+
+	var sawInform, sawResponse bool
+	sc := bufio.NewScanner(&buf)
+	sc.Buffer(nil, 1<<20)
+	for sc.Scan() {
+		var rec captureRecord
+		if err := json.Unmarshal(sc.Bytes(), &rec); err != nil {
+			t.Fatalf("bad capture line %q: %v", sc.Text(), err)
+		}
+		if rec.MAC != spec.MAC {
+			t.Errorf("record MAC = %q, want %q", rec.MAC, spec.MAC)
+		}
+		switch rec.Direction {
+		case "inform":
+			sawInform = true
+		case "response":
+			sawResponse = true
+		}
+	}
+	if err := sc.Err(); err != nil {
+		t.Fatal(err)
+	}
+	if !sawInform || !sawResponse {
+		t.Errorf("capture saw inform=%v response=%v, want both", sawInform, sawResponse)
 	}
 }

@@ -5,6 +5,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -193,5 +194,73 @@ func TestSaveStateReplacesAtomically(t *testing.T) {
 	}
 	if info, _ := entries[0].Info(); info.Mode().Perm() != 0o600 {
 		t.Errorf("state file mode %v, want 0600", info.Mode().Perm())
+	}
+}
+
+type memStateStore struct {
+	mu     sync.Mutex
+	states map[string]inform.SessionState
+}
+
+func newMemStateStore() *memStateStore {
+	return &memStateStore{states: map[string]inform.SessionState{}}
+}
+
+func (m *memStateStore) Load(mac string) (*inform.SessionState, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	st, ok := m.states[mac]
+	if !ok {
+		return nil, nil
+	}
+	return &st, nil
+}
+
+func (m *memStateStore) Save(mac string, st inform.SessionState) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	m.states[mac] = st
+	return nil
+}
+
+func TestWithStateStoreInMemory(t *testing.T) {
+	c := informtest.New(t)
+	adoptAll(c)
+	store := newMemStateStore()
+	spec := uapSpec()
+
+	first := startFleet(t, c, spec, WithStateStore(store))
+	if err := first.WaitState(waitCtx(t, 2*time.Second), spec.MAC, StateConnected); err != nil {
+		t.Fatal(err)
+	}
+	first.Stop()
+
+	saved, err := store.Load(spec.MAC)
+	if err != nil || saved == nil {
+		t.Fatalf("saved state = %+v, %v", saved, err)
+	}
+	if saved.Key != adoptKey || !saved.Adopted {
+		t.Fatalf("saved state = %+v, want key %q adopted", saved, adoptKey)
+	}
+
+	before := c.Count()
+	second := New(c.URL(), WithInformInterval(20*time.Millisecond), WithStateStore(store))
+	if err := second.Add(spec); err != nil {
+		t.Fatalf("Add after restart: %v", err)
+	}
+	if st, _ := second.State(spec.MAC); st != StateAdopting {
+		t.Errorf("resumed device starts %s, want %s", st, StateAdopting)
+	}
+	if err := second.Start(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	defer second.Stop()
+	if err := second.WaitState(waitCtx(t, 2*time.Second), spec.MAC, StateConnected); err != nil {
+		t.Fatal(err)
+	}
+	for i, in := range c.Informs()[before:] {
+		if in.Key != adoptKey {
+			t.Errorf("inform %d after restart used key %q, want %q", i, in.Key, adoptKey)
+		}
 	}
 }

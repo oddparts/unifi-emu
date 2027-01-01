@@ -3,8 +3,8 @@ package emu
 import (
 	"context"
 	"fmt"
+	"io"
 	"net"
-	"os"
 	"sync"
 	"time"
 
@@ -28,14 +28,38 @@ func WithInformInterval(d time.Duration) Option {
 // inform.SessionState as JSON, named for the MAC: 0227221e0011.json for
 // 02:27:22:1e:00:11.
 func WithStateDir(dir string) Option {
-	return func(e *Emu) { e.stateDir = dir }
+	return func(e *Emu) {
+		if dir == "" {
+			e.stateStore = nil
+			return
+		}
+		e.stateStore = &fileStateStore{dir: dir}
+	}
+}
+
+// WithStateStore sets the backend used to load and persist per-device adoption state.
+func WithStateStore(store StateStore) Option {
+	return func(e *Emu) { e.stateStore = store }
+}
+
+// WithCaptureWriter records every decoded inform and controller reply as
+// NDJSON to w. A nil writer leaves capture governed by SIM_CAPTURE.
+func WithCaptureWriter(w io.Writer) Option {
+	return func(e *Emu) {
+		if w == nil {
+			e.capture = nil
+			return
+		}
+		e.capture = &captureSink{w: w}
+	}
 }
 
 // Emu is a fleet of emulated UniFi devices informing one controller.
 type Emu struct {
-	informURL string
-	interval  time.Duration
-	stateDir  string
+	informURL  string
+	interval   time.Duration
+	stateStore StateStore
+	capture    *captureSink
 
 	mu      sync.Mutex
 	devices map[string]*device // keyed by normalized MAC
@@ -94,8 +118,8 @@ func (e *Emu) Add(specs ...DeviceSpec) error {
 			return fmt.Errorf("emu: duplicate MAC %q", mac)
 		}
 		spec.MAC = mac
-		if e.stateDir != "" {
-			saved, err := loadState(e.stateDir, mac)
+		if e.stateStore != nil {
+			saved, err := e.stateStore.Load(mac)
 			if err != nil {
 				return err
 			}
@@ -108,6 +132,9 @@ func (e *Emu) Add(specs ...DeviceSpec) error {
 			return err
 		}
 		d.interval = e.interval
+		if e.capture != nil {
+			d.capture = e.capture
+		}
 		if err := e.keepState(d, spec.Resume != nil); err != nil {
 			return err
 		}
@@ -116,19 +143,16 @@ func (e *Emu) Add(specs ...DeviceSpec) error {
 	return nil
 }
 
-// keepState wires d to save its state into the state directory, if the fleet
-// has one. A resumed device is saved at once, so the directory holds every
-// device with something to resume even when the controller changes nothing
-// this run.
+// keepState wires d to save its state into the configured store. A resumed
+// device is saved at once, so the store holds every device with something to
+// resume even when the controller changes nothing this run.
 func (e *Emu) keepState(d *device, resumed bool) error {
-	if e.stateDir == "" {
+	if e.stateStore == nil {
 		return nil
 	}
-	if err := os.MkdirAll(e.stateDir, 0o700); err != nil {
-		return fmt.Errorf("state directory: %w", err)
-	}
 	mac := d.spec.MAC
-	d.save = func(st inform.SessionState) error { return saveState(e.stateDir, mac, st) }
+	store := e.stateStore
+	d.save = func(st inform.SessionState) error { return store.Save(mac, st) }
 	if resumed {
 		if err := d.save(d.session.State()); err != nil {
 			return fmt.Errorf("save state for %s: %w", mac, err)

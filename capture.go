@@ -2,6 +2,7 @@ package emu
 
 import (
 	"encoding/json"
+	"io"
 	"log"
 	"os"
 	"sync"
@@ -26,7 +27,7 @@ const captureEnv = "SIM_CAPTURE"
 
 type captureSink struct {
 	mu sync.Mutex
-	f  *os.File
+	w  io.Writer
 }
 
 var (
@@ -49,7 +50,7 @@ func captureTo() *captureSink {
 			log.Printf("capture: %v (continuing without it)", err)
 			return
 		}
-		capture = &captureSink{f: f}
+		capture = &captureSink{w: f}
 		log.Printf("capture: writing the inform exchange to %s", path)
 	})
 	return capture
@@ -91,5 +92,5 @@ func (c *captureSink) record(mac, model, direction string, body []byte) {
 	}
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	_, _ = c.f.Write(append(line, '\n'))
+	_, _ = c.w.Write(append(line, '\n'))
 }
