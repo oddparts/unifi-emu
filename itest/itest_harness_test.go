@@ -24,7 +24,7 @@ const repoRoot = ".."
 // rebuilt in place. Network 11 ships only inside UniFi OS Server 6.
 const (
 	defaultClassicImage   = "ghcr.io/oddparts/unifi-network:10.6.111-sim@sha256:6aa8dacc2ee2c95a3873cd1fed19c36292ba9ee1a15316e6300832e1fbdbba1f"
-	defaultUOSImage       = "ghcr.io/oddparts/unifi-os-server:10.6.109-uos6.0.24-seeded@sha256:3a6855d916ad342193e324ea31990a2e2fb9ba8a5f2fbf92085170da755f5152"
+	defaultUOSImage       = "ghcr.io/oddparts/unifi-os-server:10.6.109-uos6.0.27-seeded@sha256:704fbcb986eca837b8c6e620b2f45c6c3455506c05bbe093f5f3de292bfb732b"
 	defaultNetwork11Image = "ghcr.io/oddparts/unifi-os-server:11.1.61-uos6.0.24-seeded@sha256:56199c44b76d9f2139602271b013cfd17fdb5cc1b7698e3632a53dc942f0fa50"
 )
 
