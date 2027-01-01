@@ -1,11 +1,13 @@
 package herder
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
 	"regexp"
 	"runtime"
+	"slices"
 	"strings"
 
 	"github.com/moby/moby/api/types/image"
@@ -231,11 +233,9 @@ func newRedactor(cfg RuntimeConfig) *redactor {
 	}
 	// Longest first, so a full reference is replaced before its registry
 	// host matches part of it and leaves the rest exposed.
-	for i := 1; i < len(r.terms); i++ {
-		for j := i; j > 0 && len(r.terms[j]) > len(r.terms[j-1]); j-- {
-			r.terms[j], r.terms[j-1] = r.terms[j-1], r.terms[j]
-		}
-	}
+	slices.SortFunc(r.terms, func(a, b string) int {
+		return cmp.Compare(len(b), len(a))
+	})
 	return r
 }
 

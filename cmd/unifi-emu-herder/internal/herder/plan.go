@@ -1,7 +1,9 @@
 package herder
 
 import (
+	"cmp"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -146,16 +148,10 @@ func (p Plan) Devices() []Identity {
 	for _, u := range p.Units {
 		out = append(out, u.Devices...)
 	}
-	sortByIndex(out)
+	slices.SortFunc(out, func(a, b Identity) int {
+		return cmp.Compare(a.Index, b.Index)
+	})
 	return out
-}
-
-func sortByIndex(ids []Identity) {
-	for i := 1; i < len(ids); i++ {
-		for j := i; j > 0 && ids[j].Index < ids[j-1].Index; j-- {
-			ids[j], ids[j-1] = ids[j-1], ids[j]
-		}
-	}
 }
 
 // ResolveSyntheticImage picks the public synthetic image: the development

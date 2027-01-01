@@ -1,6 +1,7 @@
 package herder
 
 import (
+	"cmp"
 	"context"
 	"crypto/rand"
 	"encoding/hex"
@@ -600,16 +601,10 @@ func (r *run) readyDevices() []ReadyDevice {
 			out = append(out, ReadyDevice{Identity: d, IP: lu.ip})
 		}
 	}
-	sortReadyByIndex(out)
+	slices.SortFunc(out, func(a, b ReadyDevice) int {
+		return cmp.Compare(a.Index, b.Index)
+	})
 	return out
-}
-
-func sortReadyByIndex(devices []ReadyDevice) {
-	for i := 1; i < len(devices); i++ {
-		for j := i; j > 0 && devices[j].Index < devices[j-1].Index; j-- {
-			devices[j], devices[j-1] = devices[j-1], devices[j]
-		}
-	}
 }
 
 func (r *run) stopReason() string {
