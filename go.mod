@@ -1,6 +1,6 @@
 module oddparts.dev/unifi-emu
 
-go 1.27.4
+go 1.27.5
 
 require (
 	github.com/golang/snappy v1.0.0

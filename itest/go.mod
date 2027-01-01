@@ -1,10 +1,10 @@
 module oddparts.dev/unifi-emu/itest
 
-go 1.27.4
+go 1.27.5
 
 require (
-	github.com/moby/moby/api v1.57.0
-	github.com/moby/moby/client v0.6.3
+	github.com/moby/moby/api v1.57.1
+	github.com/moby/moby/client v0.6.4
 	github.com/testcontainers/testcontainers-go v0.45.0
 	oddparts.dev/unifi-containers/testkit v0.0.0-20261228140331-5ae922df2b0f
 	oddparts.dev/unifi-emu v0.0.0

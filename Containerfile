@@ -31,7 +31,7 @@
 # (CGO is off, so no emulation needed — buildx multi-arch stays fast). VERSION
 # stamps the CLI so `docker run ... -V` reports the release version.
 ARG BUILDPLATFORM
-FROM --platform=$BUILDPLATFORM golang:1.27.4-alpine AS build
+FROM --platform=$BUILDPLATFORM golang:1.27.5-alpine AS build
 WORKDIR /src
 # The CLI is in the root module and needs nothing from the others. Without
 # this, the go.work that COPY brings in makes the build resolve the herder's
