@@ -107,7 +107,7 @@ Not breaking:
 
 Stable: every exported identifier in both packages, with its signature. That
 covers functions, methods, types, struct fields and constants, including their
-values. unifi-ghost depends on `DefaultKey`, `ParseKey`, `Packet`,
+values. ubitofu depends on `DefaultKey`, `ParseKey`, `Packet`,
 `Packet.Encode`, `Packet.EncodeGCM` and `Decode`.
 
 The wire format is stable too. `Packet.Encode`, `Packet.EncodeGCM` and `Decode`
