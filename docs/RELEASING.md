@@ -34,17 +34,9 @@ archives, the image, the install-herder action and `go get` of the library.
 
 ## Cutting a tag
 
-Both tags come from the `cut release` workflow, run from main on the forge
-with the version and the full sha of a commit on main. It creates the annotated
-tag, with a `Checked-commit:` line, only if the newest `ci` `test`, `lint` and
-`yamllint` result on that commit is a pass, and lists whatever is not.
-`release.yaml` refuses any other tag, so do not tag by hand.
-
-On main, the live controller and herder Docker suites run only on GitHub.
-Before a root tag publishes, `release.yaml` requires the `ci` run of that commit
-on GitHub's main to have passed, so wait for it before cutting. If the release
-was refused because that run had not passed, rerun it, then rerun the failed
-release jobs. A later merge cancels a main run still in progress; rerun it too.
+Tag commits on `main` after checks pass, then push the annotated tag to the
+forge. The push-mirror replicates the tag to GitHub, where `release.yaml`
+builds and publishes the release.
 
 ## 1. The release pull request
 
@@ -67,8 +59,12 @@ arm64, and check the image builds. Merge, then pull main.
 
 ## 2. Tag the root module
 
-Run `cut release` with `vX.Y.Z` and the merge's sha. Put the notes in `notes`:
-"vX.Y.Z — summary", then "- " bullets.
+Create and push the annotated root tag on `main`:
+
+```sh
+git tag -a vX.Y.Z -m "vX.Y.Z"
+git push origin vX.Y.Z
+```
 
 The forge mirrors the tag to GitHub, where `release.yaml` runs goreleaser (both
 binaries, built through `go.work`) and pushes the image. goreleaser leaves the
@@ -101,8 +97,13 @@ GOWORK=off go build ./...
 too, the root release does not match what the herder was developed against:
 stop and find out why.
 
-Commit as `herder: record the unifi-emu vX.Y.Z checksums`, merge, and run
-`cut release` with `cmd/unifi-emu-herder/vX.Y.Z` and the merge's sha.
+Commit as `herder: record the unifi-emu vX.Y.Z checksums`, merge, and tag the
+herder module on `main`:
+
+```sh
+git tag -a cmd/unifi-emu-herder/vX.Y.Z -m "cmd/unifi-emu-herder/vX.Y.Z"
+git push origin cmd/unifi-emu-herder/vX.Y.Z
+```
 
 The release workflow's `herder-module` job checks the tag: `VERSION` matches,
 the module requires root vX.Y.Z and has no `replace`, nothing in

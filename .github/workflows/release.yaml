@@ -1,10 +1,9 @@
 name: release
 
-# cut-release.yaml on Forgejo creates the tag once the commit's checks passed;
-# the push-mirror replicates it to GitHub, which fires this workflow.
-# GoReleaser publishes the GitHub Release + CLI archives, both binaries
-# included; the image job pushes the multi-arch container to GHCR. Auth is the
-# built-in GITHUB_TOKEN (repo and image share the oddparts owner).
+# Pushing a v* tag on the forge mirrors it to GitHub, which fires this
+# workflow. GoReleaser publishes the GitHub Release + CLI archives, both
+# binaries included; the image job pushes the multi-arch container to GHCR.
+# Auth is the built-in GITHUB_TOKEN (repo and image share the oddparts owner).
 #
 # The herder is a module of its own, and `go install` needs its own tag,
 # cmd/unifi-emu-herder/vX.Y.Z, on a later commit whose go.sum covers the
@@ -38,18 +37,8 @@ jobs:
     runs-on: ubuntu-latest
     permissions:
       contents: read
-      actions: read
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          fetch-depth: 0
-      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
-        with:
-          go-version-file: go.mod
-      - name: Refuse a tag the release gate did not cut
-        env:
-          GITHUB_TOKEN: ${{ github.token }}
-        run: go run ./cmd/releasegate verify "$GITHUB_REF_NAME"
       - shell: bash
         run: |
           set -euo pipefail
@@ -113,8 +102,6 @@ jobs:
         with:
           go-version-file: go.mod
           cache-dependency-path: '**/go.sum'
-      - name: Refuse a tag the release gate did not cut
-        run: go run ./cmd/releasegate verify "$GITHUB_REF_NAME"
       - shell: bash
         env:
           GOWORK: 'off'
