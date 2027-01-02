@@ -1,6 +1,5 @@
 .git
 tmp
-.opencode
 docs
 scripts/*.example.yaml
 assets/
