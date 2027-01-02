@@ -1,0 +1,76 @@
+name: check
+on:
+  workflow_dispatch:
+jobs:
+  check:
+    uses: you-had-one-job/betterci/.github/workflows/betterci-check.yml@v1
+    secrets:
+      REGISTRY_USER: ${{ secrets.REGISTRY_USER }}
+      REGISTRY_TOKEN: ${{ secrets.REGISTRY_TOKEN }}
+  denylist:
+    uses: you-had-one-job/betterci/.forgejo/workflows/betterci-check-denylist.yml@v1
+    secrets: inherit
+  herder-docker:
+    runs-on: ${{ vars.CI_DOCKER_RUNNER || 'docker' }}
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+      - name: Install the docker client
+        run: |
+          command -v docker && exit 0
+          curl -fsSL https://download.docker.com/linux/static/stable/x86_64/docker-27.5.1.tgz \
+            | tar -xz --strip-components=1 -C /usr/local/bin docker/docker
+      - name: Report the Docker engine and API versions
+        run: docker version --format 'engine={{.Server.Version}} api={{.Server.APIVersion}}'
+      - name: Build the public synthetic image
+        run: |
+          docker build -f Containerfile --build-arg BUILDPLATFORM=linux/amd64 \
+            -t unifi-emu-herder-itest/synthetic:ci .
+      - name: Build the public fixture runtime image
+        run: |
+          docker build -f cmd/unifi-emu-herder/internal/herder/testdata/runtime-fixture/Containerfile \
+            -t unifi-emu-herder-itest/fixture:ci .
+      - name: Push the fixture to a throwaway registry
+        run: |
+          id=$(docker run -d -p 127.0.0.1::5000 docker.io/library/registry:3.0.0)
+          echo "REGISTRY_ID=${id}" >> "$GITHUB_ENV"
+          image="$(docker port "${id}" 5000/tcp)/fixture:ci"
+          docker tag unifi-emu-herder-itest/fixture:ci "${image}"
+          for _ in $(seq 10); do
+            docker push "${image}" && break
+            sleep 1
+          done
+          docker image inspect --format '{{index .RepoDigests 0}}' "${image}"
+          echo "FIXTURE_IMAGE=${image}" >> "$GITHUB_ENV"
+      - name: Run the herder Docker acceptance suite
+        env:
+          UNIFI_EMU_HERDER_ITEST_SYNTHETIC_IMAGE: unifi-emu-herder-itest/synthetic:ci
+          UNIFI_EMU_HERDER_ITEST_FIXTURE_IMAGE: ${{ env.FIXTURE_IMAGE }}
+          UNIFI_TEST_REQUIRE: '1'
+        run: go test -tags integration -count=1 -timeout 25m -v ./cmd/unifi-emu-herder/internal/herder/
+      - name: Remove the throwaway registry
+        if: always()
+        run: test -z "${REGISTRY_ID}" || docker rm -f -v "${REGISTRY_ID}"
+      - name: Confirm no herder container survived
+        if: always()
+        run: |
+          left=$(docker ps -aq --filter label=io.unifi-emu.herder=true | wc -l)
+          docker ps -a --filter label=io.unifi-emu.herder=true
+          test "$left" -eq 0
+  itest:
+    runs-on: ${{ vars.CI_DOCKER_RUNNER || 'docker' }}
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+      - run: |
+          test -z "$UNIFI_TEST_REGISTRY_MIRROR" || echo "::add-mask::$UNIFI_TEST_REGISTRY_MIRROR"
+          go test -tags integration -run TestClassic -count=1 -timeout 35m -v ./itest
+        env:
+          UNIFI_TEST_REQUIRE: '1'
+          UNIFI_TEST_REGISTRY_MIRROR: ${{ vars.UNIFI_TEST_REGISTRY_MIRROR }}

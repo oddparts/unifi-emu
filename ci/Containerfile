@@ -1,0 +1,36 @@
+FROM docker.io/library/golang:1.27.5-bookworm
+
+ENV GOMODCACHE=/opt/gomod \
+    GOPATH=/tmp/gopath \
+    GOCACHE=/tmp/gocache \
+    GOLANGCI_LINT_CACHE=/tmp/glc \
+    GOPROXY=off \
+    GOSUMDB=off
+
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends \
+        python3 \
+        git \
+        bash \
+        ca-certificates \
+        yamllint \
+    && rm -rf /var/lib/apt/lists/*
+
+COPY --from=docker.io/golangci/golangci-lint:v2.16.0 /usr/bin/golangci-lint /usr/local/bin/golangci-lint
+
+# Only files listed in ci.toml inputs exist in the betterci build context.
+COPY go.work go.mod go.sum /tmp/modsrc/
+COPY cmd/unifi-emu-herder/go.mod cmd/unifi-emu-herder/go.sum /tmp/modsrc/cmd/unifi-emu-herder/
+COPY itest/go.mod itest/go.sum /tmp/modsrc/itest/
+
+RUN GOMODCACHE=/opt/gomod GOPROXY=https://proxy.golang.org,direct GOSUMDB=sum.golang.org \
+    bash -euo pipefail -c ' \
+      for mod in /tmp/modsrc /tmp/modsrc/cmd/unifi-emu-herder /tmp/modsrc/itest; do \
+        (cd "$mod" && GOWORK=off go mod download); \
+      done; \
+      (cd /tmp/modsrc && go mod download)' \
+    && chmod -R a+rX /opt/gomod \
+    && rm -rf /tmp/modsrc \
+    && python3 --version \
+    && golangci-lint version \
+    && yamllint --version

@@ -1,0 +1,19 @@
+image = "ci/Containerfile"
+inputs = [
+  "go.work",
+  "go.mod",
+  "go.sum",
+  "cmd/unifi-emu-herder/go.mod",
+  "cmd/unifi-emu-herder/go.sum",
+  "itest/go.mod",
+  "itest/go.sum",
+]
+timeout = 900
+cpus = "4"
+memory = "6g"
+
+[hooks]
+check = "bash ci/check"
+
+[lander]
+required_jobs = ["check-denylist"]

@@ -1,0 +1,27 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+export GOMODCACHE=/opt/gomod GOPATH=/tmp/gopath GOCACHE=/tmp/gocache
+export GOLANGCI_LINT_CACHE=/tmp/glc GOPROXY=off GOSUMDB=off
+export GOMAXPROCS="${CI_CPUS:-4}"
+mkdir -p "$GOPATH" "$GOCACHE" "$GOLANGCI_LINT_CACHE"
+
+unformatted="$(gofmt -l .)"
+if [ -n "$unformatted" ]; then
+  echo "gofmt needed on:" >&2
+  echo "$unformatted" >&2
+  exit 1
+fi
+
+for mod in . cmd/unifi-emu-herder itest; do
+  (
+    cd "$mod"
+    go build ./...
+    go vet ./...
+    go test -race -count=1 ./...
+    go test -tags integration ./... -run '^$'
+  )
+done
+
+golangci-lint run ./... ./cmd/unifi-emu-herder/... ./itest/...
+yamllint .
