@@ -364,7 +364,7 @@ something your setup did wrong.
 
 ## As a CI service
 
-Compose and Woodpecker start services before the test step, so the emulator
+Compose and CI runners start services before the test step, so the emulator
 informs and adopts on its own while the pipeline waits for connected devices.
 
 ```yaml
